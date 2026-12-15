@@ -1,0 +1,1593 @@
+local _, ns = ...
+
+-- A plain number, or nil. string.format("%d") is the read that still works when
+-- the client hands back a secret value that tostring and tonumber will not accept.
+local function PlainNumber(value)
+    if value == nil then return nil end
+    local ok, text = pcall(string.format, "%d", value)
+    if not ok or type(text) ~= "string" then return nil end
+    return tonumber(text)
+end
+
+local function PlainText(value)
+    if value == nil then return nil end
+    local ok, text = pcall(tostring, value)
+    if ok and type(text) == "string" and text ~= "" then return text end
+    return nil
+end
+
+local function AddTalent(list, talent)
+    if not talent or not talent.name then return end
+    list[#list + 1] = talent
+end
+
+local function ReadClassic()
+    if type(GetNumTalentTabs) ~= "function" or type(GetTalentInfo) ~= "function" then return nil end
+    local ok, count = ns.Call(GetNumTalentTabs)
+    count = ok and PlainNumber(count) or 0
+    if count < 1 then return nil end
+    local trees = {}
+    for tab = 1, count do
+        local tabOk, name, icon, _, fileName = ns.Call(GetTalentTabInfo, tab)
+        if not tabOk then break end
+        name = PlainText(name)
+        local talents = {}
+        local numOk, num = ns.Call(GetNumTalents, tab)
+        num = numOk and PlainNumber(num) or 0
+        for index = 1, num do
+            local infoOk, tname, ticon, tier, column, rank, maxRank = ns.Call(GetTalentInfo, tab, index)
+            if infoOk then
+                tname = PlainText(tname)
+                tier = PlainNumber(tier)
+                column = PlainNumber(column)
+                if tname and tier and column then
+                    local preTier, preColumn
+                    if type(GetTalentPrereqs) == "function" then
+                        local preOk, pt, pc = ns.Call(GetTalentPrereqs, tab, index)
+                        if preOk then
+                            preTier = PlainNumber(pt)
+                            preColumn = PlainNumber(pc)
+                            -- 0 or a negative value means "no prerequisite". In Lua 0 is
+                            -- truthy, so keeping it would block a talent that has none.
+                            if preTier and preTier < 1 then preTier = nil end
+                            if preColumn and preColumn < 1 then preColumn = nil end
+                            if not preTier or not preColumn then preTier, preColumn = nil, nil end
+                        end
+                    end
+                    AddTalent(talents, {
+                        name = tname,
+                        icon = ns.V(ticon),
+                        tier = tier,
+                        column = column,
+                        rank = PlainNumber(rank) or 0,
+                        maxRank = PlainNumber(maxRank) or 1,
+                        preTier = preTier,
+                        preColumn = preColumn,
+                        tab = tab,
+                        index = index,
+                    })
+                end
+            end
+        end
+        if #talents > 0 then
+            trees[#trees + 1] = {
+                name = name or ("Tree " .. tab),
+                icon = ns.V(icon),
+                fileName = ns.V(fileName),
+                talents = talents,
+            }
+        end
+    end
+    if #trees == 0 then return nil end
+    return trees
+end
+
+local function SpellOf(spellId)
+    if not spellId or not (C_Spell and C_Spell.GetSpellInfo) then return nil, nil end
+    local ok, info = ns.Call(C_Spell.GetSpellInfo, spellId)
+    if not ok or type(info) ~= "table" then return nil, nil end
+    return ns.V(info.name), ns.V(info.iconID)
+end
+
+local function ReadTraits()
+    if not (C_ClassTalents and C_Traits and C_Traits.GetNodeInfo) then return nil end
+    local ok, configId = ns.Call(C_ClassTalents.GetActiveConfigID)
+    configId = ok and ns.V(configId) or nil
+    if not configId then return nil end
+    local infoOk, info = ns.Call(C_Traits.GetConfigInfo, configId)
+    if not infoOk or type(info) ~= "table" or not info.treeIDs then return nil end
+    local treeId = info.treeIDs[1]
+    if not treeId then return nil end
+    local nodesOk, nodes = ns.Call(C_Traits.GetTreeNodes, treeId)
+    if not nodesOk or type(nodes) ~= "table" then return nil end
+    local raw = {}
+    local left, right = math.huge, -math.huge
+    for i = 1, #nodes do
+        local nodeOk, node = ns.Call(C_Traits.GetNodeInfo, configId, nodes[i])
+        if nodeOk and type(node) == "table" then
+            local x = PlainNumber(node.posX)
+            local y = PlainNumber(node.posY)
+            local maxRank = PlainNumber(node.maxRanks) or 1
+            local rank = PlainNumber(node.currentRank) or 0
+            local entryId = node.entryIDs and ns.V(node.entryIDs[1])
+            local name, icon
+            if entryId and C_Traits.GetEntryInfo then
+                local entryOk, entry = ns.Call(C_Traits.GetEntryInfo, configId, entryId)
+                if entryOk and type(entry) == "table" then
+                    local defId = ns.V(entry.definitionID)
+                    if defId and C_Traits.GetDefinitionInfo then
+                        local defOk, def = ns.Call(C_Traits.GetDefinitionInfo, defId)
+                        if defOk and type(def) == "table" then
+                            name = PlainText(def.overrideName)
+                            local spellName, spellIcon = SpellOf(ns.V(def.spellID))
+                            name = name or spellName
+                            icon = spellIcon
+                        end
+                    end
+                end
+            end
+            if x and y and name then
+                if x < left then left = x end
+                if x > right then right = x end
+                raw[#raw + 1] = { x = x, y = y, name = name, icon = icon, rank = rank, maxRank = maxRank, nodeId = nodes[i] }
+            end
+        end
+    end
+    if #raw == 0 then return nil end
+    local span = (right - left) / 3
+    local groups = { {}, {}, {} }
+    for i = 1, #raw do
+        local tree = 1
+        if span > 0 then
+            tree = math.min(3, math.floor((raw[i].x - left) / span) + 1)
+        end
+        groups[tree][#groups[tree] + 1] = raw[i]
+    end
+    local class = ns.Class()
+    local order = class and ns.TREES[class]
+    local trees = {}
+    for t = 1, 3 do
+        local ys, xs = {}, {}
+        local seenY, seenX = {}, {}
+        for i = 1, #groups[t] do
+            local item = groups[t][i]
+            if not seenY[item.y] then seenY[item.y] = true ys[#ys + 1] = item.y end
+            if not seenX[item.x] then seenX[item.x] = true xs[#xs + 1] = item.x end
+        end
+        table.sort(ys)
+        table.sort(xs)
+        local yIndex, xIndex = {}, {}
+        for i = 1, #ys do yIndex[ys[i]] = i end
+        for i = 1, #xs do xIndex[xs[i]] = i end
+        local talents = {}
+        for i = 1, #groups[t] do
+            local item = groups[t][i]
+            AddTalent(talents, {
+                name = item.name,
+                icon = item.icon,
+                tier = yIndex[item.y] or 1,
+                column = xIndex[item.x] or 1,
+                nodeId = item.nodeId,
+                rank = item.rank,
+                maxRank = item.maxRank,
+            })
+        end
+        local specKey = order and order[t]
+        trees[t] = {
+            name = (specKey and ns.SPEC_NAMES[specKey]) or ("Tree " .. t),
+            talents = talents,
+        }
+    end
+    return trees
+end
+
+function ns.ReadTalentTrees()
+    return ReadClassic() or ReadTraits()
+end
+
+function ns.AttachGoldRing(icon, ringSize, skipMask)
+    if not icon then return nil end
+    if icon.rhRing then
+        icon.rhRing:SetSize(ringSize, ringSize)
+        return icon.rhRing
+    end
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local parent = icon:GetParent()
+    if not skipMask and parent and parent.CreateMaskTexture then
+        local ok, mask = pcall(parent.CreateMaskTexture, parent)
+        if ok and mask then
+            mask:SetAllPoints(icon)
+            mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            pcall(icon.AddMaskTexture, icon, mask)
+        end
+    end
+    local ring = parent:CreateTexture(nil, "OVERLAY")
+    ring:SetTexture("Interface\\Common\\GoldRing")
+    ring:SetPoint("CENTER", icon, "CENTER", 0, 0)
+    ring:SetSize(ringSize, ringSize)
+    icon.rhRing = ring
+    return ring
+end
+
+local OFFICIAL_SPEC = {
+    WARRIOR = {
+        arms = "Interface\\Icons\\Ability_Warrior_SavageBlow",
+        fury = "Interface\\Icons\\Ability_Warrior_InnerRage",
+        protection = "Interface\\Icons\\Ability_Warrior_DefensiveStance",
+    },
+    PALADIN = {
+        holy = "Interface\\Icons\\Spell_Holy_HolyBolt",
+        protection = "Interface\\Icons\\Spell_Holy_DevotionAura",
+        retribution = "Interface\\Icons\\Spell_Holy_AuraOfLight",
+    },
+    HUNTER = {
+        beastmastery = "Interface\\Icons\\Ability_Hunter_BeastTaming",
+        marksmanship = "Interface\\Icons\\Ability_Marksmanship",
+        survival = "Interface\\Icons\\Ability_Hunter_SwiftStrike",
+    },
+    ROGUE = {
+        assassination = "Interface\\Icons\\Ability_Rogue_Eviscerate",
+        combat = "Interface\\Icons\\Ability_BackStab",
+        subtlety = "Interface\\Icons\\Ability_Stealth",
+    },
+    PRIEST = {
+        discipline = "Interface\\Icons\\Spell_Holy_PowerWordShield",
+        holy = "Interface\\Icons\\Spell_Holy_HolyBolt",
+        shadow = "Interface\\Icons\\Spell_Shadow_ShadowWordPain",
+    },
+    SHAMAN = {
+        elemental = "Interface\\Icons\\Spell_Nature_Lightning",
+        enhancement = "Interface\\Icons\\Spell_Nature_LightningShield",
+        restoration = "Interface\\Icons\\Spell_Nature_MagicImmunity",
+    },
+    MAGE = {
+        arcane = "Interface\\Icons\\Spell_Holy_MagicalSentry",
+        fire = "Interface\\Icons\\Spell_Fire_FireBolt02",
+        frost = "Interface\\Icons\\Spell_Frost_FrostBolt02",
+    },
+    WARLOCK = {
+        affliction = "Interface\\Icons\\Spell_Shadow_DeathCoil",
+        demonology = "Interface\\Icons\\Spell_Shadow_Metamorphosis",
+        destruction = "Interface\\Icons\\Spell_Shadow_RainOfFire",
+    },
+    DRUID = {
+        balance = "Interface\\Icons\\Spell_Nature_StarFall",
+        feral = "Interface\\Icons\\Ability_Racial_BearForm",
+        restoration = "Interface\\Icons\\Spell_Nature_HealingTouch",
+    },
+}
+
+function ns.OfficialSpecIcon(spec, clientIcon)
+    if type(clientIcon) == "number" and clientIcon > 0 then return clientIcon end
+    if type(clientIcon) == "string" and clientIcon ~= "" then return clientIcon end
+    local class = ns.Class()
+    local row = class and OFFICIAL_SPEC[class]
+    if row and spec and row[spec] then return row[spec] end
+    return nil
+end
+
+local COLUMN_BACKDROP = {
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    tile = false, edgeSize = 1,
+    insets = { left = 1, right = 1, top = 1, bottom = 1 },
+}
+
+local ICON_BACKDROP = {
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    tile = false, edgeSize = 2,
+    insets = { left = 2, right = 2, top = 2, bottom = 2 },
+}
+
+local function Badge(frame)
+    if not frame.SetBackdrop then return end
+    pcall(frame.SetBackdrop, frame, COLUMN_BACKDROP)
+    pcall(frame.SetBackdropColor, frame, 0, 0, 0, 0.92)
+    pcall(frame.SetBackdropBorderColor, frame, 0.45, 0.37, 0.2, 1)
+end
+
+local function PaintTalent(button, state)
+    local border = button.SetBackdropBorderColor
+    if state == "taken" then
+        if border then button:SetBackdropBorderColor(1, 0.8, 0.1, 1) end
+        button.icon:SetDesaturated(false)
+        button.icon:SetVertexColor(1, 1, 1)
+        button.rank:SetTextColor(1, 1, 1)
+    elseif state == "open" then
+        if border then button:SetBackdropBorderColor(0.15, 0.9, 0.15, 1) end
+        button.icon:SetDesaturated(false)
+        button.icon:SetVertexColor(1, 1, 1)
+        button.rank:SetTextColor(0.3, 1, 0.3)
+    else
+        if border then button:SetBackdropBorderColor(0.22, 0.22, 0.22, 1) end
+        button.icon:SetDesaturated(true)
+        button.icon:SetVertexColor(0.55, 0.55, 0.55)
+        button.rank:SetTextColor(0.6, 0.6, 0.6)
+    end
+end
+
+-- Classic talent art: 256x256 + 44x256 on top, 256x75 + 44x75 below.
+local ART_PARTS = {
+    { "-TopLeft", 0, 1, 0, 1 },
+    { "-TopRight", 0, 0.6875, 0, 1 },
+    { "-BottomLeft", 0, 1, 0, 0.5859375 },
+    { "-BottomRight", 0, 0.6875, 0, 0.5859375 },
+}
+
+function ns.SpecArt(spec)
+    local class = ns.Class()
+    if not class or not spec or spec == "" then return nil end
+    return "Interface\\AddOns\\RotationHelperEvolve\\Textures\\Specs\\" .. string.lower(class) .. "_" .. spec
+end
+
+local function SetTreeArt(col, fileName, width, height)
+    local base = fileName and tostring(fileName) or nil
+    if base and base ~= "" and not base:find("[\\/]") then base = "Interface\\TalentFrame\\" .. base end
+    local leftW = math.floor(width * 256 / 300)
+    local topH = math.floor(height * 256 / 331)
+    local sizes = {
+        { leftW, topH, 1, -1 },
+        { width - leftW, topH, 1 + leftW, -1 },
+        { leftW, height - topH, 1, -1 - topH },
+        { width - leftW, height - topH, 1 + leftW, -1 - topH },
+    }
+    for i = 1, 4 do
+        local tex = col.art[i]
+        if base and base ~= "" then
+            local part = ART_PARTS[i]
+            tex:SetTexture(base .. part[1])
+            tex:SetTexCoord(part[2], part[3], part[4], part[5])
+            tex:ClearAllPoints()
+            tex:SetPoint("TOPLEFT", sizes[i][3], sizes[i][4])
+            tex:SetSize(math.max(1, sizes[i][1]), math.max(1, sizes[i][2]))
+            tex:Show()
+        else
+            tex:Hide()
+        end
+    end
+end
+
+local function RankMap(build)
+    local map = {}
+    if not build or not build.ranks then return nil end
+    for name, points in pairs(build.ranks) do
+        local norm = ns.Norm(name)
+        if norm then map[norm] = points end
+    end
+    return map
+end
+
+function ns.RenderBuildTrees(parent, build, onClick)
+    if not parent then return "Talent window is not ready." end
+    parent.cols = parent.cols or {}
+    local trees = ns.ReadTalentTrees()
+    if not trees or #trees == 0 then
+        for i = 1, #parent.cols do parent.cols[i]:Hide() end
+        return "Open the talent window once, then open Builds again."
+    end
+    local guide = RankMap(build)
+    local matched = 0
+    if guide then
+        for t = 1, #trees do
+            for i = 1, #trees[t].talents do
+                local norm = ns.Norm(trees[t].talents[i].name)
+                if norm and guide[norm] then matched = matched + 1 end
+            end
+        end
+    end
+    -- An edited plan uses its saved ranks even when every talent is still zero.
+    local useGuide = (onClick and guide) or (guide and matched > 0)
+    local planned = 0
+    if guide then
+        for _, rank in pairs(guide) do planned = planned + (tonumber(rank) or 0) end
+    end
+    local pointLimit = tonumber(build and build.pointLimit)
+    local atCap = pointLimit and planned >= pointLimit
+    local width = parent:GetWidth()
+    if not width or width < 100 then width = 760 end
+    local height = parent:GetHeight()
+    if not height or height < 100 then height = 440 end
+    local colWidth = math.floor(width / math.max(1, #trees))
+    for t = 1, #trees do
+        local col = parent.cols[t]
+        if not col then
+            col = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+            if ns.UIInset then
+                ns.UIInset(col)
+                if col.SetBackdropColor then col:SetBackdropColor(1, 1, 1, 1) end
+            elseif col.SetBackdrop then
+                pcall(col.SetBackdrop, col, COLUMN_BACKDROP)
+                pcall(col.SetBackdropColor, col, 0.03, 0.025, 0.02, 1)
+                pcall(col.SetBackdropBorderColor, col, 0.32, 0.25, 0.14, 1)
+            end
+            col.art = {}
+            for i = 1, 4 do col.art[i] = col:CreateTexture(nil, "BACKGROUND", nil, 1) end
+            col.shade = col:CreateTexture(nil, "BACKGROUND", nil, 2)
+            col.shade:SetPoint("TOPLEFT", 1, -1)
+            col.shade:SetPoint("BOTTOMRIGHT", -1, 1)
+            col.shade:SetColorTexture(0, 0, 0, 0.22)
+            col.specArt = col:CreateTexture(nil, "ARTWORK")
+            col.specArt:SetAlpha(0.45)
+            col.specArt:SetVertexColor(1, 1, 1)
+            col.icon = col:CreateTexture(nil, "OVERLAY", nil, 1)
+            col.icon:SetSize(24, 24)
+            col.icon:SetPoint("TOPLEFT", 14, -9)
+            ns.AttachGoldRing(col.icon, 34, true)
+            if col.icon.rhRing then col.icon.rhRing:SetDrawLayer("OVERLAY", 2) end
+            col.badge = CreateFrame("Frame", nil, col, "BackdropTemplate")
+            col.badge:SetSize(20, 13)
+            col.badge:SetPoint("CENTER", col.icon, "BOTTOMRIGHT", 2, -1)
+            col.badge:SetFrameLevel(col:GetFrameLevel() + 3)
+            Badge(col.badge)
+            col.badgeText = col.badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            col.badgeText:SetPoint("CENTER", 0, 0)
+            col.header = col:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            col.header:SetPoint("LEFT", col.icon, "RIGHT", 14, 0)
+            col.header:SetPoint("RIGHT", col, "RIGHT", -8, 0)
+            col.header:SetJustifyH("LEFT")
+            col.headRule = col:CreateTexture(nil, "ARTWORK")
+            col.headRule:SetHeight(1)
+            col.headRule:SetPoint("TOPLEFT", 10, -42)
+            col.headRule:SetPoint("TOPRIGHT", -10, -42)
+            col.headRule:SetColorTexture(0.78, 0.6, 0.28, 0.75)
+            col.buttons = {}
+            col.lines = {}
+            parent.cols[t] = col
+        end
+        col:Show()
+        col:ClearAllPoints()
+        col:SetPoint("TOPLEFT", (t - 1) * colWidth, 0)
+        col:SetPoint("BOTTOMLEFT", (t - 1) * colWidth, 0)
+        col:SetWidth(colWidth - 6)
+        local tree = trees[t]
+        SetTreeArt(col, tree.fileName, colWidth - 8, height - 2)
+        local specKey = ns.TREES and ns.Class() and ns.TREES[ns.Class()] and ns.TREES[ns.Class()][t]
+        local specPath = ns.SpecArt(specKey)
+        if col.specArt and specPath then
+            col.specArt:SetTexture(specPath)
+            col.specArt:SetVertexColor(1, 1, 1)
+            col.specArt:SetAlpha(0.45)
+            local artW = colWidth - 16
+            local artH = math.floor(artW * 2)
+            local maxH = height - 52
+            if artH > maxH then
+                artH = maxH
+                artW = math.floor(artH / 2)
+            end
+            if artW < 48 then artW = 48 end
+            if artH < 96 then artH = 96 end
+            col.specArt:ClearAllPoints()
+            col.specArt:SetSize(artW, artH)
+            col.specArt:SetPoint("BOTTOM", 0, 4)
+            col.specArt:Show()
+        elseif col.specArt then
+            col.specArt:Hide()
+        end
+        local spent = 0
+        local maxTier, maxCol = 1, 1
+        local shown = {}
+        local byCell = {}
+        local tierPoints = {}
+        for i = 1, #tree.talents do
+            local talent = tree.talents[i]
+            local rank = talent.rank
+            if useGuide then
+                local norm = ns.Norm(talent.name)
+                rank = (norm and guide[norm]) or 0
+            end
+            if rank > talent.maxRank then rank = talent.maxRank end
+            talent.shown = rank
+            spent = spent + rank
+            tierPoints[talent.tier] = (tierPoints[talent.tier] or 0) + rank
+            if talent.tier > maxTier then maxTier = talent.tier end
+            if talent.column > maxCol then maxCol = talent.column end
+            byCell[talent.tier .. ":" .. talent.column] = talent
+            shown[#shown + 1] = talent
+        end
+        col.header:SetText(tree.name)
+        col.badgeText:SetText(spent)
+        local headerIcon = ns.OfficialSpecIcon(specKey, tree.icon)
+        if headerIcon and col.icon then
+            col.icon:SetTexture(headerIcon)
+            col.icon:SetVertexColor(1, 1, 1)
+            col.icon:SetAlpha(1)
+        end
+        local iconSize = maxTier > 8 and 26 or 30
+        local stepX = math.min(50, math.floor((colWidth - 24) / math.max(1, maxCol)))
+        local stepY = math.min(50, math.floor((height - 60) / math.max(1, maxTier)))
+        if stepY < 32 then stepY = 32 end
+        local left = math.floor((colWidth - 6 - (maxCol - 1) * stepX - iconSize) / 2)
+        local bySlot = {}
+        for i = 1, #col.buttons do col.buttons[i]:Hide() end
+        for i = 1, #col.lines do col.lines[i]:Hide() end
+        for i = 1, #shown do
+            local talent = shown[i]
+            local button = col.buttons[i]
+            if not button then
+                button = CreateFrame("Button", nil, col, "BackdropTemplate")
+                if button.SetBackdrop then
+                    pcall(button.SetBackdrop, button, ICON_BACKDROP)
+                    pcall(button.SetBackdropColor, button, 0, 0, 0, 1)
+                end
+                button.icon = button:CreateTexture(nil, "ARTWORK")
+                button.icon:SetPoint("TOPLEFT", 2, -2)
+                button.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+                button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                button.badge = CreateFrame("Frame", nil, button, "BackdropTemplate")
+                button.badge:SetSize(14, 12)
+                button.badge:SetPoint("BOTTOMRIGHT", 5, -4)
+                button.badge:SetFrameLevel(button:GetFrameLevel() + 2)
+                Badge(button.badge)
+                button.rank = button.badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                button.rank:SetPoint("CENTER", 0, 0)
+                local rankFont, rankSize = button.rank:GetFont()
+                if rankFont then button.rank:SetFont(rankFont, math.min(rankSize or 10, 10), "OUTLINE") end
+                button:SetScript("OnEnter", function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    if self.tab and self.talentIndex and GameTooltip.SetTalent then
+                        local tipOk = pcall(GameTooltip.SetTalent, GameTooltip, self.tab, self.talentIndex)
+                        if tipOk then
+                            if self.editable then
+                                GameTooltip:AddLine("Left click adds a point. Right click removes one.", 0.8, 0.8, 0.8)
+                            end
+                            GameTooltip:Show()
+                            return
+                        end
+                    end
+                    GameTooltip:SetText(self.talentName or "", 1, 0.82, 0.2)
+                    GameTooltip:AddLine(self.rankText or "", 1, 1, 1)
+                    if self.editable then
+                        GameTooltip:AddLine("Left click adds a point. Right click removes one.", 0.8, 0.8, 0.8)
+                    end
+                    GameTooltip:Show()
+                end)
+                button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                col.buttons[i] = button
+            end
+            button:Show()
+            button:SetSize(iconSize, iconSize)
+            local x = left + (talent.column - 1) * stepX
+            local y = -54 - (talent.tier - 1) * stepY
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", x, y)
+            if talent.icon then button.icon:SetTexture(talent.icon) end
+            local below = 0
+            for tier, points in pairs(tierPoints) do
+                if tier < talent.tier then below = below + points end
+            end
+            local pre = talent.preTier and talent.preColumn and byCell[talent.preTier .. ":" .. talent.preColumn]
+            local gated = below >= (talent.tier - 1) * 5 and (not pre or pre.shown >= pre.maxRank)
+            local open = gated and not atCap
+            local state = talent.shown > 0 and "taken" or (open and "open" or "locked")
+            PaintTalent(button, state)
+            button.rank:SetText(talent.shown)
+            button.badge:SetShown(state ~= "locked")
+            button.talentName = talent.name
+            button.rankText = talent.shown .. " / " .. talent.maxRank
+            button.tab = talent.tab
+            button.talentIndex = talent.index
+            button.talentKey = ns.Norm(talent.name)
+            button.talentOpen = open
+            button.maxRank = talent.maxRank
+            button.shownRank = talent.shown
+            button.editable = onClick and true or false
+            if onClick then
+                button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+                button:SetScript("OnClick", function(self, mouseButton)
+                    onClick(self, mouseButton)
+                end)
+            else
+                button:SetScript("OnClick", nil)
+            end
+            bySlot[talent.tier .. ":" .. talent.column] = button
+        end
+        local lineCount = 0
+        for i = 1, #shown do
+            local talent = shown[i]
+            local from = talent.preTier and talent.preColumn and bySlot[talent.preTier .. ":" .. talent.preColumn]
+            local to = bySlot[talent.tier .. ":" .. talent.column]
+            if from and to and col.CreateLine then
+                lineCount = lineCount + 1
+                local line = col.lines[lineCount]
+                if not line then
+                    local created, made = pcall(col.CreateLine, col, nil, "ARTWORK")
+                    if created and made then
+                        made:SetThickness(2)
+                        col.lines[lineCount] = made
+                        line = made
+                    end
+                end
+                if line then
+                    line:Show()
+                    line:SetStartPoint("CENTER", from)
+                    line:SetEndPoint("CENTER", to)
+                    if talent.shown > 0 then line:SetColorTexture(1, 0.78, 0.15, 0.95)
+                    else line:SetColorTexture(0.3, 0.3, 0.3, 0.8) end
+                end
+            end
+        end
+    end
+    for i = #trees + 1, #parent.cols do parent.cols[i]:Hide() end
+    if onClick then
+        local line = "Left click adds a point. Right click removes one. Gold is taken, green can be taken."
+        if pointLimit then line = planned .. " / " .. pointLimit .. " points. " .. line end
+        line = line .. " Apply spends the missing points in the order you added them."
+        return line
+    end
+    if useGuide then
+        return build.title .. " — colored talents are the published points. Grey talents are not taken."
+    end
+    if guide and matched == 0 then
+        return "Talent names on this client did not match the guide, so the tree shows your current points."
+    end
+    return "This guide has no full point list, so the tree shows your current talents. The link has the written build."
+end
+
+local function Plans()
+    if type(ns.char.talentPlans) ~= "table" then ns.char.talentPlans = {} end
+    return ns.char.talentPlans
+end
+
+function ns.TalentPlans()
+    return Plans()
+end
+
+function ns.FindTalentPlan(id)
+    local plans = Plans()
+    for i = 1, #plans do
+        if plans[i].id == id then return plans[i], i end
+    end
+end
+
+-- A recommended build becomes a talent plan. The guide order is one entry per point.
+-- Talents this client does not have are left out. The plan is not cut to the
+-- points the character can spend right now.
+function ns.CopyBuildToTalentPlan(build)
+    if type(build) ~= "table" then return nil, "No build selected." end
+    local clicks = {}
+    if type(build.order) == "table" then
+        for i = 1, #build.order do
+            local step = build.order[i]
+            local key = step and step.name and ns.Norm(step.name)
+            local points = step and tonumber(step.points) or 0
+            if key and points > 0 then
+                for _ = 1, points do clicks[#clicks + 1] = key end
+            end
+        end
+    end
+    local ranks = {}
+    if #clicks > 0 then
+        for i = 1, #clicks do
+            local key = clicks[i]
+            ranks[key] = (ranks[key] or 0) + 1
+        end
+    elseif type(build.ranks) == "table" then
+        for name, rank in pairs(build.ranks) do
+            local key = ns.Norm(name)
+            local points = tonumber(rank) or 0
+            if key and points > 0 then ranks[key] = points end
+        end
+    end
+    local any = false
+    for _, rank in pairs(ranks) do
+        if rank > 0 then any = true break end
+    end
+    if not any then return nil, "This build has no talent points." end
+    local known = {}
+    local trees = ns.ReadTalentTrees()
+    if trees then
+        for t = 1, #trees do
+            local talents = trees[t].talents or {}
+            for i = 1, #talents do
+                local key = talents[i].name and ns.Norm(talents[i].name)
+                if key then known[key] = talents[i].maxRank or 1 end
+            end
+        end
+    end
+    local skipped = 0
+    for key, rank in pairs(ranks) do
+        local maxRank = known[key]
+        if trees and not maxRank then
+            skipped = skipped + rank
+            ranks[key] = nil
+        elseif maxRank and rank > maxRank then
+            skipped = skipped + (rank - maxRank)
+            ranks[key] = maxRank
+        end
+    end
+    local plan = ns.NewTalentPlan()
+    local title = build.title or "Copied build"
+    if build.points and build.points ~= "" then title = title .. " " .. build.points end
+    plan.name = title
+    plan.class = ns.Class()
+    plan.ranks = ranks
+    local kept = {}
+    local used = {}
+    for i = 1, #clicks do
+        local key = clicks[i]
+        local left = ranks[key]
+        local seen = used[key] or 0
+        if left and seen < left then
+            kept[#kept + 1] = key
+            used[key] = seen + 1
+        end
+    end
+    plan.order = kept
+    local before = ns.TalentPlanPoints(plan)
+    if ns.ClampTalentPlan then ns.ClampTalentPlan(plan) end
+    if ns.SyncTalentOrder then ns.SyncTalentOrder(plan) end
+    local removed = before - ns.TalentPlanPoints(plan)
+    if removed > 0 then skipped = skipped + removed end
+    plan.skipped = skipped
+    return plan
+end
+
+function ns.NewTalentPlan()
+    local plans = Plans()
+    local stamp = (type(time) == "function" and time()) or #plans
+    local plan = {
+        id = "plan:" .. tostring(stamp) .. ":" .. tostring(#plans + 1),
+        name = "My talents",
+        class = ns.Class(),
+        ranks = {},
+        order = {},
+    }
+    plans[#plans + 1] = plan
+    if ns.EnsureDefaultTalentPlan then ns.EnsureDefaultTalentPlan() end
+    return plan
+end
+
+function ns.DeleteTalentPlan(id)
+    local plans = Plans()
+    local _, index = ns.FindTalentPlan(id)
+    if index then table.remove(plans, index) end
+    if ns.EnsureDefaultTalentPlan then ns.EnsureDefaultTalentPlan() end
+end
+
+-- Plans this character can use. A plan with no class belongs to the current one.
+local function PlansForClass()
+    local class = ns.Class()
+    local plans = Plans()
+    local visible = {}
+    for i = 1, #plans do
+        if not plans[i].class or plans[i].class == class then
+            visible[#visible + 1] = plans[i]
+        end
+    end
+    return visible
+end
+
+-- One plan is always the default. Several stay as the player left them.
+-- A saved id that no longer exists is dropped.
+function ns.EnsureDefaultTalentPlan()
+    if not ns.char then return nil end
+    local visible = PlansForClass()
+    if #visible == 1 then
+        ns.char.defaultTalentPlan = visible[1].id
+        return visible[1]
+    end
+    local id = ns.char.defaultTalentPlan
+    if id then
+        for i = 1, #visible do
+            if visible[i].id == id then return visible[i] end
+        end
+    end
+    ns.char.defaultTalentPlan = nil
+    return nil
+end
+
+function ns.SetDefaultTalentPlan(id)
+    if not ns.char or not id then return nil end
+    local plan = ns.FindTalentPlan(id)
+    if not plan then return nil end
+    ns.char.defaultTalentPlan = plan.id
+    return ns.EnsureDefaultTalentPlan()
+end
+
+function ns.DefaultTalentPlan()
+    return ns.EnsureDefaultTalentPlan()
+end
+
+function ns.TalentPlanPoints(plan)
+    local total = 0
+    if plan and type(plan.ranks) == "table" then
+        for _, rank in pairs(plan.ranks) do total = total + (tonumber(rank) or 0) end
+    end
+    return total
+end
+
+-- Points this character can hold right now: talents already spent plus unspent.
+function ns.TalentPointLimit()
+    local spent = 0
+    local counted = false
+    if type(GetNumTalentTabs) == "function" and type(GetTalentTabInfo) == "function" then
+        local ok, count = ns.Call(GetNumTalentTabs)
+        count = ok and PlainNumber(count) or 0
+        for tab = 1, count do
+            local tabOk, _, _, pointsSpent = ns.Call(GetTalentTabInfo, tab)
+            if tabOk then
+                local points = PlainNumber(pointsSpent)
+                if points then
+                    spent = spent + points
+                    counted = true
+                end
+            end
+        end
+    end
+    if not counted then
+        local trees = ns.ReadTalentTrees()
+        if trees then
+            for t = 1, #trees do
+                local talents = trees[t].talents or {}
+                for i = 1, #talents do
+                    spent = spent + (talents[i].rank or 0)
+                end
+            end
+        end
+    end
+    local unspent
+    if type(GetUnspentTalentPoints) == "function" then
+        local pointsOk, points = ns.Call(GetUnspentTalentPoints)
+        unspent = pointsOk and PlainNumber(points) or nil
+    end
+    if unspent == nil and type(UnitCharacterPoints) == "function" then
+        local pointsOk, points = ns.Call(UnitCharacterPoints, "player")
+        unspent = pointsOk and PlainNumber(points) or nil
+    end
+    if unspent == nil then return nil end
+    return spent + unspent
+end
+
+function ns.CaptureTalentPlan(plan)
+    if not plan then return false end
+    local trees = ns.ReadTalentTrees()
+    if not trees then return false end
+    plan.ranks = {}
+    plan.class = ns.Class()
+    for t = 1, #trees do
+        local talents = trees[t].talents or {}
+        for i = 1, #talents do
+            local talent = talents[i]
+            local rank = talent.rank or 0
+            if rank > 0 and talent.name then
+                plan.ranks[ns.Norm(talent.name)] = rank
+            end
+        end
+    end
+    plan.order = {}
+    if ns.SyncTalentOrder then ns.SyncTalentOrder(plan) end
+    return true
+end
+
+local function TreePoints(talents)
+    local points = 0
+    for i = 1, #talents do
+        points = points + (talents[i].rank or 0)
+    end
+    return points
+end
+
+local function PrereqMet(talents, talent)
+    if not talent.preTier or not talent.preColumn then return true end
+    for i = 1, #talents do
+        local other = talents[i]
+        if other.tier == talent.preTier and other.column == talent.preColumn then
+            return (other.rank or 0) >= (other.maxRank or 1)
+        end
+    end
+    return true
+end
+
+-- Drops planned points that the tier or the prerequisite no longer allows.
+function ns.ClampTalentPlan(plan)
+    local trees = ns.ReadTalentTrees()
+    if not trees or not plan or type(plan.ranks) ~= "table" then return end
+    for t = 1, #trees do
+        local talents = trees[t].talents or {}
+        local shown = {}
+        local byCell = {}
+        local tierPoints = {}
+        for i = 1, #talents do
+            local talent = talents[i]
+            local key = talent.name and ns.Norm(talent.name)
+            local rank = key and tonumber(plan.ranks[key]) or 0
+            local maxRank = talent.maxRank or 1
+            if rank > maxRank then rank = maxRank end
+            if rank < 0 then rank = 0 end
+            shown[talent] = rank
+            byCell[talent.tier .. ":" .. talent.column] = talent
+            tierPoints[talent.tier] = (tierPoints[talent.tier] or 0) + rank
+        end
+        local order = {}
+        for i = 1, #talents do order[i] = talents[i] end
+        table.sort(order, function(a, b)
+            if a.tier == b.tier then return (a.column or 0) < (b.column or 0) end
+            return (a.tier or 0) < (b.tier or 0)
+        end)
+        for i = 1, #order do
+            local talent = order[i]
+            local key = talent.name and ns.Norm(talent.name)
+            local rank = shown[talent] or 0
+            local below = 0
+            for tier, points in pairs(tierPoints) do
+                if tier < talent.tier then below = below + points end
+            end
+            local pre = talent.preTier and talent.preColumn and byCell[talent.preTier .. ":" .. talent.preColumn]
+            local preOk = (not pre) or ((shown[pre] or 0) >= (pre.maxRank or 1))
+            local open = below >= (talent.tier - 1) * 5 and preOk
+            if key then
+                if not open or rank < 1 then
+                    if rank > 0 then
+                        tierPoints[talent.tier] = (tierPoints[talent.tier] or 0) - rank
+                    end
+                    shown[talent] = 0
+                    plan.ranks[key] = nil
+                else
+                    plan.ranks[key] = rank
+                end
+            end
+        end
+    end
+end
+
+local function ForgetUnknownTalents(plan)
+    local trees = ns.ReadTalentTrees()
+    if not trees or not plan or type(plan.ranks) ~= "table" then return end
+    local known = {}
+    for t = 1, #trees do
+        local talents = trees[t].talents or {}
+        for i = 1, #talents do
+            local key = talents[i].name and ns.Norm(talents[i].name)
+            if key then known[key] = true end
+        end
+    end
+    for key in pairs(plan.ranks) do
+        if not known[key] then plan.ranks[key] = nil end
+    end
+end
+
+-- Keeps a plan inside the current point limit by removing the latest points first.
+function ns.TrimTalentPlan(plan)
+    if ns.ClampTalentPlan then ns.ClampTalentPlan(plan) end
+    ForgetUnknownTalents(plan)
+    local limit = ns.TalentPointLimit and ns.TalentPointLimit() or nil
+    if not limit or not plan or type(plan.ranks) ~= "table" then return 0 end
+    if ns.TalentPlanPoints(plan) <= limit then return 0 end
+    local trees = ns.ReadTalentTrees()
+    if not trees then return 0 end
+    local order = {}
+    for t = 1, #trees do
+        local talents = trees[t].talents or {}
+        for i = 1, #talents do
+            local talent = talents[i]
+            local key = talent.name and ns.Norm(talent.name)
+            if key then
+                order[#order + 1] = {
+                    key = key,
+                    tier = talent.tier or 0,
+                    column = talent.column or 0,
+                    tab = t,
+                }
+            end
+        end
+    end
+    table.sort(order, function(a, b)
+        if a.tier == b.tier then
+            if a.tab == b.tab then return a.column > b.column end
+            return a.tab > b.tab
+        end
+        return a.tier > b.tier
+    end)
+    local before = ns.TalentPlanPoints(plan)
+    local guard = 0
+    while ns.TalentPlanPoints(plan) > limit and guard < 80 do
+        guard = guard + 1
+        local cut = false
+        for i = 1, #order do
+            local key = order[i].key
+            local rank = tonumber(plan.ranks[key]) or 0
+            if rank > 0 then
+                if rank <= 1 then plan.ranks[key] = nil
+                else plan.ranks[key] = rank - 1 end
+                cut = true
+                break
+            end
+        end
+        if not cut then break end
+        if ns.ClampTalentPlan then ns.ClampTalentPlan(plan) end
+    end
+    local dropped = before - ns.TalentPlanPoints(plan)
+    if dropped < 0 then dropped = 0 end
+    if ns.SyncTalentOrder then ns.SyncTalentOrder(plan) end
+    return dropped
+end
+
+-- The click order, trimmed so each talent appears as many times as its rank.
+-- Points with no recorded click are appended in tier order.
+function ns.SyncTalentOrder(plan)
+    if not plan or type(plan.ranks) ~= "table" then return end
+    if type(plan.order) ~= "table" then plan.order = {} end
+    local need = {}
+    for key, rank in pairs(plan.ranks) do
+        local count = tonumber(rank) or 0
+        if type(key) == "string" and count > 0 then need[key] = count end
+    end
+    local kept = {}
+    for i = 1, #plan.order do
+        local key = plan.order[i]
+        if type(key) == "string" and need[key] and need[key] > 0 then
+            kept[#kept + 1] = key
+            need[key] = need[key] - 1
+        end
+    end
+    local trees = ns.ReadTalentTrees()
+    if trees then
+        local extras = {}
+        for t = 1, #trees do
+            local talents = trees[t].talents or {}
+            for i = 1, #talents do extras[#extras + 1] = talents[i] end
+        end
+        table.sort(extras, function(a, b)
+            if (a.tier or 0) == (b.tier or 0) then
+                if (a.tab or 0) == (b.tab or 0) then return (a.column or 0) < (b.column or 0) end
+                return (a.tab or 0) < (b.tab or 0)
+            end
+            return (a.tier or 0) < (b.tier or 0)
+        end)
+        for i = 1, #extras do
+            local key = extras[i].name and ns.Norm(extras[i].name)
+            local count = key and need[key] or 0
+            for _ = 1, count do kept[#kept + 1] = key end
+            if key then need[key] = nil end
+        end
+    end
+    for key, count in pairs(need) do
+        for _ = 1, count do kept[#kept + 1] = key end
+    end
+    plan.order = kept
+end
+
+local function LiveRanks(trees)
+    local map = {}
+    for t = 1, #trees do
+        local talents = trees[t].talents or {}
+        for i = 1, #talents do
+            local key = talents[i].name and ns.Norm(talents[i].name)
+            local rank = talents[i].rank or 0
+            if key and rank > 0 then map[key] = rank end
+        end
+    end
+    return map
+end
+
+-- Same talent? Midnight trait trees have nodeId; classic has tab and index.
+local function SameTalent(a, b)
+    if a.nodeId and b.nodeId then return a.nodeId == b.nodeId end
+    return a.tab ~= nil and a.tab == b.tab and a.index == b.index
+end
+
+local function TalentsOf(trees, talent)
+    for t = 1, #trees do
+        local talents = trees[t].talents or {}
+        for i = 1, #talents do
+            local other = talents[i]
+            if SameTalent(other, talent) then return talents end
+        end
+    end
+end
+
+local function FindByKey(trees, key)
+    for t = 1, #trees do
+        local talents = trees[t].talents or {}
+        for i = 1, #talents do
+            local talent = talents[i]
+            if ns.Norm(talent.name) == key then return talent end
+        end
+    end
+end
+
+-- True when this live talent can take one more point: rank, tier and prerequisite.
+-- Returns true, or false with the reason, so the chat can say what blocked it.
+local function LiveCanTake(trees, talent)
+    if not talent or not (talent.nodeId or (talent.tab and talent.index)) then
+        return false, "the talent is not in the live tree"
+    end
+    if (talent.rank or 0) >= (talent.maxRank or 1) then
+        return false, "it is already at rank " .. tostring(talent.rank) .. " of " .. tostring(talent.maxRank)
+    end
+    local talents = TalentsOf(trees, talent)
+    if not talents then return false, "its tree was not found" end
+    local need = ((talent.tier or 1) - 1) * 5
+    local spent = TreePoints(talents)
+    if spent < need then
+        return false, "its tier needs " .. need .. " points in this tree, you have " .. spent
+    end
+    if not PrereqMet(talents, talent) then return false, "its prerequisite talent is not at max rank" end
+    return true
+end
+
+-- Classic curve used by these trees: the first point arrives at level 10, then one per level.
+local function PointsAtLevel(level)
+    level = PlainNumber(level)
+    if not level or level < 10 then return 0 end
+    return level - 9
+end
+
+local function PlayerLevel()
+    if type(UnitLevel) ~= "function" then return nil end
+    local ok, level = ns.Call(UnitLevel, "player")
+    if not ok then return nil end
+    return PlainNumber(level)
+end
+
+local function SpentInTrees(trees)
+    if not trees then return nil end
+    local spent = 0
+    for t = 1, #trees do
+        local talents = trees[t].talents or {}
+        for i = 1, #talents do
+            spent = spent + (PlainNumber(talents[i].rank) or 0)
+        end
+    end
+    return spent
+end
+
+-- Midnight reports the real pool on the trait tree. quantity is still available.
+local function CurrencyBudget()
+    if not (C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_Traits and C_Traits.GetConfigInfo and C_Traits.GetTreeCurrencyInfo) then
+        return nil
+    end
+    local ok, configId = ns.Call(C_ClassTalents.GetActiveConfigID)
+    configId = ok and ns.V(configId) or nil
+    if not configId then return nil end
+    local infoOk, info = ns.Call(C_Traits.GetConfigInfo, configId)
+    if not infoOk or type(info) ~= "table" or not info.treeIDs then return nil end
+    local treeId = info.treeIDs[1]
+    if not treeId then return nil end
+    local curOk, rows = ns.Call(C_Traits.GetTreeCurrencyInfo, configId, treeId, true)
+    if not curOk or type(rows) ~= "table" then return nil end
+    local available, spent, cap, seen = 0, 0, 0, false
+    for i = 1, #rows do
+        local row = rows[i]
+        if type(row) == "table" then
+            local quantity = PlainNumber(row.quantity)
+            local used = PlainNumber(row.spent)
+            local maxQuantity = PlainNumber(row.maxQuantity)
+            if quantity then
+                available = available + quantity
+                seen = true
+            end
+            if used then spent = spent + used end
+            if maxQuantity then cap = cap + maxQuantity end
+        end
+    end
+    if not seen then return nil end
+    return available, spent, cap
+end
+
+local function UnspentPoints()
+    if type(GetUnspentTalentPoints) == "function" then
+        local pointsOk, points = ns.Call(GetUnspentTalentPoints)
+        local count = pointsOk and PlainNumber(points) or nil
+        if count then return count end
+    end
+    if type(UnitCharacterPoints) == "function" then
+        local pointsOk, points = ns.Call(UnitCharacterPoints, "player")
+        local count = pointsOk and PlainNumber(points) or nil
+        if count then return count end
+    end
+    local available = CurrencyBudget()
+    if available then return available end
+    local level = PlayerLevel()
+    local spent = SpentInTrees(ns.ReadTalentTrees())
+    if not level or not spent then return nil end
+    local left = PointsAtLevel(level) - spent
+    if left < 0 then left = 0 end
+    return left
+end
+
+-- Where the saved order still has points the character does not.
+-- Nil means the character has a point the plan did not take at that step.
+local function NextPlanned(order, current)
+    local left = {}
+    for key, rank in pairs(current) do left[key] = rank end
+    local index = 1
+    for i = 1, #order do
+        local key = order[i]
+        if left[key] and left[key] > 0 then
+            left[key] = left[key] - 1
+            index = i + 1
+        else
+            break
+        end
+    end
+    for _, rank in pairs(left) do
+        if rank > 0 then return nil end
+    end
+    return index
+end
+
+function ns.ExportTalentPlan(plan)
+    if not plan then return "" end
+    local labels = {}
+    local trees = ns.ReadTalentTrees()
+    if trees then
+        for t = 1, #trees do
+            local talents = trees[t].talents or {}
+            for i = 1, #talents do
+                local norm = ns.Norm(talents[i].name)
+                if norm then labels[norm] = talents[i].name end
+            end
+        end
+    end
+    local keys = {}
+    if type(plan.ranks) == "table" then
+        for key, rank in pairs(plan.ranks) do
+            if (tonumber(rank) or 0) > 0 then keys[#keys + 1] = key end
+        end
+    end
+    table.sort(keys)
+    local lines = {
+        "RHT1",
+        "class=" .. tostring(plan.class or ""),
+        "name=" .. tostring(plan.name or "My talents"),
+    }
+    for i = 1, #keys do
+        local key = keys[i]
+        lines[#lines + 1] = "t=" .. (labels[key] or key) .. "=" .. tostring(tonumber(plan.ranks[key]) or 0)
+    end
+    if ns.SyncTalentOrder then ns.SyncTalentOrder(plan) end
+    local sequence = plan.order or {}
+    for i = 1, #sequence do
+        local key = sequence[i]
+        lines[#lines + 1] = "o=" .. (labels[key] or key)
+    end
+    return table.concat(lines, "\n")
+end
+
+function ns.ImportTalentPlan(text)
+    if type(text) ~= "string" then return nil, "Paste an export first." end
+    text = text:gsub("\r\n", "\n"):gsub("\r", "\n")
+    local class, name
+    local ranks = {}
+    local clicked = {}
+    local header = false
+    for line in text:gmatch("[^\n]+") do
+        local trimmed = line:match("^%s*(.-)%s*$")
+        if trimmed == "RHT1" then header = true
+        elseif trimmed:find("^class=") then class = trimmed:sub(7)
+        elseif trimmed:find("^name=") then name = trimmed:sub(6)
+        elseif trimmed:find("^t=") then
+            local talent, points = trimmed:sub(3):match("^(.-)=(%d+)$")
+            local norm = talent and ns.Norm(talent)
+            points = tonumber(points)
+            if norm and points and points > 0 then ranks[norm] = points end
+        elseif trimmed:find("^o=") then
+            local norm = ns.Norm(trimmed:sub(3))
+            if norm then clicked[#clicked + 1] = norm end
+        end
+    end
+    if not header then return nil, "This text is not a talent export." end
+    if not class or not ns.CLASS_NAMES or not ns.CLASS_NAMES[class] then
+        return nil, "This talent export is for an unknown class."
+    end
+    if class ~= ns.Class() then
+        return nil, "This talent export is for " .. (ns.CLASS_NAMES[class] or class) .. "."
+    end
+    local plan = ns.NewTalentPlan()
+    plan.class = class
+    plan.name = (name and name ~= "" and name) or "Imported"
+    if not plan.name:lower():find("imported", 1, true) then plan.name = plan.name .. " imported" end
+    if #clicked > 0 then
+        ranks = {}
+        for i = 1, #clicked do
+            local key = clicked[i]
+            ranks[key] = (ranks[key] or 0) + 1
+        end
+        plan.order = clicked
+    else
+        plan.order = {}
+    end
+    plan.ranks = ranks
+    local dropped = ns.TrimTalentPlan and ns.TrimTalentPlan(plan) or 0
+    plan.dropped = dropped
+    return plan
+end
+
+-- Midnight trait trees: PurchaseRank stages one rank, CommitConfig applies it.
+-- Classic: LearnTalent(tab, index). Returns true, or false with a message.
+local function LearnPick(pick)
+    if pick.nodeId and C_Traits and C_Traits.PurchaseRank and C_ClassTalents and C_ClassTalents.GetActiveConfigID then
+        local ok, configId = ns.Call(C_ClassTalents.GetActiveConfigID)
+        configId = ok and ns.V(configId) or nil
+        if not configId then return false, "no active talent config" end
+        local bought, success = ns.Call(C_Traits.PurchaseRank, configId, pick.nodeId)
+        if not bought then return false, "PurchaseRank failed" end
+        if ns.V(success) ~= true then return false, "the client refused the rank" end
+        local committed, done = false, nil
+        if C_ClassTalents.CommitConfig then
+            committed, done = ns.Call(C_ClassTalents.CommitConfig, configId)
+        end
+        if not committed or ns.V(done) ~= true then
+            if C_Traits.RollbackConfig then ns.Call(C_Traits.RollbackConfig, configId) end
+            return false, "the client did not commit the rank"
+        end
+        return true
+    end
+    if type(LearnTalent) == "function" and pick.tab and pick.index then
+        return ns.Call(LearnTalent, pick.tab, pick.index)
+    end
+    return false, "this client has no way to spend a point here"
+end
+
+local function CanSpendPoints()
+    if type(LearnTalent) == "function" then return true end
+    return C_Traits ~= nil and C_Traits.PurchaseRank ~= nil
+        and C_ClassTalents ~= nil and C_ClassTalents.CommitConfig ~= nil
+end
+
+local function RankOfTalent(trees, talent)
+    for t = 1, #trees do
+        local talents = trees[t].talents or {}
+        for i = 1, #talents do
+            if SameTalent(talents[i], talent) then return talents[i].rank or 0 end
+        end
+    end
+    return 0
+end
+
+-- A reset character gets the whole plan. A character who already follows the
+-- saved order gets only the missing points. Anything else is left untouched
+-- and the player is asked to reset first. A point is learned only when its
+-- tier and prerequisite are met. Never resets talents.
+function ns.ApplyTalentPlan(plan)
+    if not plan or type(plan.ranks) ~= "table" then return end
+    if ns.InCombat and ns.InCombat() then
+        ns.Print("Leave combat, then apply the talent plan.")
+        return
+    end
+    if plan.class and plan.class ~= ns.Class() then
+        ns.Print("This talent plan belongs to another class.")
+        return
+    end
+    if not CanSpendPoints() then
+        ns.Print("This client does not let an addon spend talent points.")
+        return
+    end
+    if ns.SyncTalentOrder then ns.SyncTalentOrder(plan) end
+    local trees = ns.ReadTalentTrees()
+    if not trees then
+        ns.Print("Open the talent window once, then apply the plan again.")
+        return
+    end
+    local current = LiveRanks(trees)
+    local spent = 0
+    for _, rank in pairs(current) do spent = spent + rank end
+    local index
+    if spent == 0 then
+        index = 1
+    else
+        index = NextPlanned(plan.order or {}, current)
+        if not index then
+            ns.Print("These talents do not match this plan. Reset them, then apply the plan.")
+            return
+        end
+    end
+    local learned = 0
+    local sequence = plan.order or {}
+    for _ = 1, #sequence do
+        local key = plan.order[index]
+        if not key then break end
+        trees = ns.ReadTalentTrees()
+        if not trees then break end
+        local pick = FindByKey(trees, key)
+        if not pick then
+            ns.Print("Stopped. " .. key .. " is not in these talent trees.")
+            return
+        end
+        local canTake, reason = LiveCanTake(trees, pick)
+        if not canTake then
+            ns.Print("Stopped at " .. (pick.name or "a talent") .. ": " .. tostring(reason) .. ".")
+            return
+        end
+        local unspent = UnspentPoints()
+        if unspent == 0 then
+            ns.Print("No unspent talent points left.")
+            return
+        end
+        local before = pick.rank or 0
+        local ok, err = LearnPick(pick)
+        if not ok then
+            ns.Print("Could not learn " .. (pick.name or "a talent") .. ": " .. tostring(err))
+            return
+        end
+        local again = ns.ReadTalentTrees()
+        local now = again and RankOfTalent(again, pick) or before
+        if now <= before then
+            ns.Print("The client refused to spend a talent point. The plan is saved; spend the points in the talent window if this button stays blocked.")
+            return
+        end
+        learned = learned + 1
+        index = index + 1
+    end
+    if learned == 0 then
+        ns.Print("This plan already matches your talents.")
+    else
+        ns.Print("Spent " .. learned .. " talent points in the saved order.")
+    end
+end
+
+-- /rh talents: whether the client will show unspent points and the talents already taken.
+local function ValueHidden(value)
+    if type(canaccessvalue) ~= "function" then return false end
+    local ok, allowed = pcall(canaccessvalue, value)
+    if not ok then return true end
+    return not allowed
+end
+
+local function TalentNumber(value)
+    if value == nil then return nil, "nil" end
+    local hidden = ValueHidden(value)
+    local number = PlainNumber(value)
+    if number then return number, hidden and "secret-number" or "number" end
+    return nil, hidden and "secret" or "unreadable"
+end
+
+local function TalentText(value)
+    if value == nil then return nil, "nil" end
+    local hidden = ValueHidden(value)
+    local text = PlainText(value)
+    if text then return text, hidden and "secret-text" or "string" end
+    return nil, hidden and "secret" or "unreadable"
+end
+
+local function Show(value)
+    return PlainText(value) or "nil"
+end
+
+function ns.PrintTalentCheck()
+    ns.Print("Talent check.")
+    if type(GetUnspentTalentPoints) ~= "function" then
+        ns.Print("  GetUnspentTalentPoints: missing")
+    else
+        local ok, points = ns.Call(GetUnspentTalentPoints)
+        if not ok then
+            ns.Print("  GetUnspentTalentPoints: error " .. Show(points))
+        else
+            local number, how = TalentNumber(points)
+            ns.Print("  GetUnspentTalentPoints: " .. Show(number) .. " (" .. how .. ")")
+        end
+    end
+    if type(UnitCharacterPoints) ~= "function" then
+        ns.Print("  UnitCharacterPoints: missing")
+    else
+        local ok, points, profession = ns.Call(UnitCharacterPoints, "player")
+        if not ok then
+            ns.Print("  UnitCharacterPoints: error " .. Show(points))
+        else
+            local number, how = TalentNumber(points)
+            local second, secondHow = TalentNumber(profession)
+            ns.Print("  UnitCharacterPoints: " .. Show(number) .. " (" .. how .. "), second=" .. Show(second) .. " (" .. secondHow .. ")")
+        end
+    end
+    ns.Print("  Addon unspent=" .. Show(UnspentPoints()) .. ", limit=" .. Show(ns.TalentPointLimit()))
+
+    local chosen = {}
+    local readable, hidden, seen = 0, 0, 0
+    if type(GetNumTalentTabs) ~= "function" or type(GetTalentInfo) ~= "function" then
+        ns.Print("  Classic talent API: missing")
+    else
+        local ok, count = ns.Call(GetNumTalentTabs)
+        local tabs, tabsHow = TalentNumber(count)
+        if not ok then
+            ns.Print("  Classic tabs: error " .. Show(count))
+        else
+            ns.Print("  Classic tabs: " .. Show(tabs) .. " (" .. tabsHow .. ")")
+        end
+        tabs = tabs or 0
+        for tab = 1, tabs do
+            local tabOk, name, _, pointsSpent = ns.Call(GetTalentTabInfo, tab)
+            local tabName = TalentText(name)
+            local spent, spentHow = TalentNumber(pointsSpent)
+            if not tabOk then
+                ns.Print("  Tree " .. tab .. ": error " .. Show(name))
+            else
+                ns.Print(string.format("  Tree %d %s: pointsSpent=%s (%s)", tab, Show(tabName), Show(spent), spentHow))
+            end
+            local numOk, num = ns.Call(GetNumTalents, tab)
+            local countTalents = numOk and TalentNumber(num) or 0
+            for index = 1, countTalents do
+                local infoOk, tname, _, tier, column, rank, maxRank = ns.Call(GetTalentInfo, tab, index)
+                if infoOk then
+                    seen = seen + 1
+                    local talentName, nameHow = TalentText(tname)
+                    local rankN, rankHow = TalentNumber(rank)
+                    local maxN = TalentNumber(maxRank)
+                    local tierN = TalentNumber(tier)
+                    local colN = TalentNumber(column)
+                    if rankN then readable = readable + 1 else hidden = hidden + 1 end
+                    if rankN and rankN > 0 then
+                        chosen[#chosen + 1] = string.format("%s %s/%s tier=%s col=%s tab=%d index=%d name=%s rank=%s",
+                            Show(talentName), Show(rankN), Show(maxN), Show(tierN), Show(colN),
+                            tab, index, nameHow, rankHow)
+                    end
+                end
+            end
+        end
+    end
+    ns.Print(string.format("  Classic read: %d talents, %d ranks as numbers, %d ranks hidden", seen, readable, hidden))
+    if #chosen == 0 then
+        ns.Print("  Selected talents: none.")
+    else
+        ns.Print("  Selected talents:")
+        for i = 1, #chosen do ns.Print("    " .. chosen[i]) end
+    end
+
+    local trees = ns.ReadTalentTrees()
+    if not trees then
+        ns.Print("  Parsed tree: none. Open the talent window once, then run /rhe talents again.")
+        return
+    end
+    local total, withTab, spent = 0, 0, 0
+    local parsed = {}
+    for t = 1, #trees do
+        local talents = trees[t].talents or {}
+        local treeSpent = 0
+        for i = 1, #talents do
+            local talent = talents[i]
+            total = total + 1
+            if talent.tab and talent.index then withTab = withTab + 1 end
+            local rank = talent.rank or 0
+            treeSpent = treeSpent + rank
+            if rank > 0 then
+                parsed[#parsed + 1] = string.format("%s %d/%d tree=%s tab=%s index=%s",
+                    Show(talent.name), rank, talent.maxRank or 1, Show(trees[t].name or t),
+                    Show(talent.tab), Show(talent.index))
+            end
+        end
+        spent = spent + treeSpent
+        ns.Print(string.format("  Parsed %s: %d talents, %d points", Show(trees[t].name or ("Tree " .. t)), #talents, treeSpent))
+    end
+    ns.Print(string.format("  Parsed total: %d talents, %d with tab/index, %d points spent", total, withTab, spent))
+    local level = PlayerLevel()
+    local earned = PointsAtLevel(level)
+    local levelLeft = earned - spent
+    if levelLeft < 0 then levelLeft = 0 end
+    ns.Print("  Level: " .. Show(level) .. ". Earned by level: " .. earned .. " (1 point per level from 10). Spent: " .. spent .. ". Unspent by level: " .. levelLeft)
+    local currencyLeft, currencySpent, currencyCap = CurrencyBudget()
+    if not currencyLeft then
+        ns.Print("  Trait currency: missing")
+    else
+        ns.Print("  Trait currency: available=" .. currencyLeft .. ", spent=" .. currencySpent .. ", max at level=" .. currencyCap)
+    end
+    ns.Print("  Addon unspent now=" .. Show(UnspentPoints()))
+    if #chosen == 0 and #parsed > 0 then
+        ns.Print("  Parsed selected talents:")
+        for i = 1, #parsed do ns.Print("    " .. parsed[i]) end
+    end
+
+    -- Which talent functions this client has. Names are listed, never called.
+    local interesting = { "Point", "Rank", "Purchase", "Learn", "Select", "Spent", "Config", "Commit" }
+    local libs = { "C_ClassTalents", "C_Traits" }
+    for i = 1, #libs do
+        local lib = _G[libs[i]]
+        if type(lib) ~= "table" then
+            ns.Print("  " .. libs[i] .. ": missing")
+        else
+            local names = {}
+            for key, value in pairs(lib) do
+                if type(key) == "string" and type(value) == "function" then
+                    for j = 1, #interesting do
+                        if key:find(interesting[j], 1, true) then
+                            names[#names + 1] = key
+                            break
+                        end
+                    end
+                end
+            end
+            table.sort(names)
+            ns.Print("  " .. libs[i] .. " (" .. #names .. " matching): " .. table.concat(names, ", "))
+        end
+    end
+end

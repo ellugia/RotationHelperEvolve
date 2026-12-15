@@ -1,0 +1,30 @@
+## Interface: 16001
+## Title: Rotation Helper Evolve
+## Notes: Highlights the next rotation spell in combat, and a missing buff on an ally out of combat. Shows recommended builds.
+## Author: RotationHelper
+## Version: 1.9.9
+## SavedVariables: RotationHelperEvolveDB
+## SavedVariablesPerCharacter: RotationHelperEvolveCharDB
+## AllowLoadGameType: camelot
+## DefaultState: enabled
+
+Core\Core.lua
+Data\SpellData.lua
+Data\Rotations.lua
+Data\Mobs.lua
+Talents\Builds.lua
+Game\SpellBook.lua
+Game\Spec.lua
+Game\Bars.lua
+UI\Glow.lua
+UI\Overlay.lua
+UI\BarsUI.lua
+Engine\Buffs.lua
+Engine\Immunity.lua
+Engine\Engine.lua
+Talents\Trees.lua
+Engine\Custom.lua
+UI\UI.lua
+Options\Options.lua
+Options\SettingsTab.lua
+Talents\TalentWindow.lua

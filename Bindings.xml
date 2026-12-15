@@ -1,0 +1,5 @@
+<Bindings xmlns="http://www.blizzard.com/wow/ui/">
+	<Binding name="ROTATIONHELPEREVOLVE_COOLDOWNS" header="ROTATIONHELPEREVOLVE" category="ADDONS">RotationHelperEvolve_Toggle("cooldowns")</Binding>
+	<Binding name="ROTATIONHELPEREVOLVE_INTERRUPTS" category="ADDONS">RotationHelperEvolve_Toggle("interrupts")</Binding>
+	<Binding name="ROTATIONHELPEREVOLVE_DEFENSIVES" category="ADDONS">RotationHelperEvolve_Toggle("defensives")</Binding>
+</Bindings>

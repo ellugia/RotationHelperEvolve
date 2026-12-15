@@ -1,0 +1,39 @@
+# Changelog
+
+Todos los cambios notables de **RotationHelperEvolve** se documentan en este archivo.
+
+## [1.9.9-evolve.1] - 2026-12-15
+
+Base: **RotationHelper [Forever] 1.9.9** (por Ragunar).
+
+### Aislamiento y compatibilidad (`RotationHelperEvolve`)
+- Aislamiento completo respecto al addon original (`RotationHelperEvolveDB`, `RotationHelperEvolveCharDB`, comandos `/rhe` y `/rotationhelperevolve`, frames globales, keybindings en `Bindings.xml` y evento `ROTATIONHELPEREVOLVE_RECOMMENDATION` para WeakAuras).
+- Importador de configuración, rotaciones personalizadas, planes de talentos y keybinds desde el addon original mediante `/rhe importoriginal` y botón dedicado en `Settings`.
+- Retirada de `OptionalDeps: RotationHelper` en `RotationHelperEvolve.toc` para alinear correctamente el listado de AddOns en el juego.
+
+### HUD Evolve de 2 filas (`UI/BarsUI.lua`, `Options/SettingsTab.lua`)
+- Nuevo HUD centrado sobre eje vertical compartido:
+  - Fila superior (*Ahora*): situacionales urgentes (Interrupt, Shield, Dispel, Root) a la izquierda con pulso y aura agresivos, seguidos de la prioridad #1, #2, stance/aura y habilidades `offGcd`.
+  - Fila inferior (*Cooldowns / DoTs*): habilidades en cooldown y DoTs activos ordenados de izquierda a derecha por menor tiempo restante.
+- Pool persistente de tiles con desplazamiento horizontal suave, fade por tile y fade-in / fade-out global al entrar o salir de combate.
+- Retención estricta de prioridad en la fila superior cuando falta recurso (tinte azulado desaturado y pill atenuado sin glow, evitando saltos de iconos).
+- Reloj nativo de GCD en 360° (`CooldownFrameTemplate`) sobre los iconos de la fila superior, omitiendo habilidades `offGcd`.
+- Indicador visual de habilidad precargada para el próximo golpe (`C_Spell.IsCurrentSpell`) con borde verde-cian, glow suave y etiqueta `NEXT` (`Heroic Strike`, `Cleave`, `Maul`, `Raptor Strike`).
+- Indicador de fuera de rango por hechizo en la fila superior (`C_Spell.IsSpellInRange`) con tinte y texto rojo.
+- Diferenciación visual entre Cooldowns (cortina oscura descendente + línea ascendente + contador blanco) y DoTs (icono nítido + barra superior de 3px + contador rojo coral que pasa a ámbar en los últimos 3s), manteniendo los contadores de tiempo al 100% de opacidad en una capa independiente (`timeLayer`).
+- Control de visibilidad fuera de combate con `HUD only in combat`: solo muestra stances/auras faltantes, buffs propios persistentes (`Demon Armor`/`Demon Skin`, armaduras de Mage, escudos de Shaman, aspectos/`Trueshot Aura`, `Inner Fire`/`Shadowform`, `Righteous Fury`) o la rotación de apertura cuando hay un enemigo vivo seleccionado.
+- Rejilla propia a pantalla completa y snap magnético al desbloquear (`Shift` para posicionamiento libre), fondo transparente configurable (`barsBgAlpha`) y pestaña `Settings` reorganizada por secciones (`Evolve 2-row HUD`, `Classic Rotation Helper`, `Shared display & position`).
+
+### Motor de combate, DoTs y precisión WoWSims Forever (`Game/SpellBook.lua`, `Core/Core.lua`, `Engine/Engine.lua`, `Data/SpellData.lua`)
+- Seguimiento de DoTs/debuffs aislado por `GUID` de cada enemigo, captura de objetivo al inicio del casteo (`UNIT_SPELLCAST_SENT` para soportar cambios con `Tab` y macros `@mouseover`), y lectura de duración real por rango y talentos vía `C_Spell.GetSpellDescription` con invalidación automática en `PLAYER_TALENT_UPDATE`.
+- Reversión automática de debuffs fallidos escuchando `UNIT_COMBAT` en `"target"`, separando fallos de hechizo (`RESIST`, `IMMUNE`, `EVADE`, `DEFLECT`) de fallos cuerpo a cuerpo (`MISS`, `DODGE`, `PARRY`, `IMMUNE`, `EVADE`, `DEFLECT`) para evitar falsas reversiones por golpes de mascotas.
+- Corrección del truncado de retorno múltiple de Lua en `SpellCostFor`, `Calibrate` y `ResolveStep`, restaurando el descuento real de maná en combate, los costes reducidos por talentos y el `label` de cada paso.
+- Ajustes de mecánicas y recursos contrastados contra `wowsims/forever` / `gunba/wow-forever-sim`:
+  - **Warrior:** ganancia instantánea de `Bloodrage` (+ *Improved Bloodrage*) y HoT de +1 rabia/s, *Anger Management*, *Shield Specialization* (`BLOCK`), fallback `WOUND`, calibración conservadora de excedente de rabia y `Reckless Swings` (+5 rabia en los próximos 4 golpes).
+  - **Warlock:** recuperación real de maná con `Life Tap` (`(base + spirit) * (1 + 0.1 * improved)` + tooltip), exclusividad mutua entre `Bane of Agony` / `Bane of Doom` / `Bane of Havoc` por `GUID`, limpieza segura de `Immolate` con `Conflagrate` respetando *Shadow and Flame*, y lectura en combate de `Shadow Trance` / `Decimation` vía `SpellOverlayed`.
+  - **Rogue:** regeneración 2x durante `Adrenaline Rush` (15s), ganancia de energía de `Shank` por rango (15/25) + *Flash of Steel* y puntos de combo por *Boot Knife*, y escalado de `Slice and Dice` con *Improved Slice and Dice*.
+  - **Mage / Shaman / Paladin / Druid / Priest:** `SpellOverlayed` en combate para `Pyroblast` (*Heating Up*), `Ice Lance` (*Fingers of Frost*) y `Maelstrom Weapon`; debuff de `Stormstrike` (12s); `Swift Judgement` limpiando el cooldown y el coste de `Judgement`; `Inner Focus` a coste cero; y pooling Feral (`step.pool`) con soporte de `DebuffRemain` en combate.
+
+### Optimización y calidad
+- Guardas dirty en `BarsUI.lua` (`ApplyTileGeometry`, `ApplyKeyPillLayout`, `PaintTile`) que eliminan llamadas redundantes por frame a `SetFont`, `ClearAllPoints`, `SetPoint`, `SetSize` y `SetColorTexture`, además de limitar `SpellOutOfRange` / `IsQueuedSwingSpell` a `0.10s`.
+- Eliminación de código muerto (`ns.BarQueue`), reutilización de tablas scratch y comparadores en `Engine.lua`, y limpieza completa de código (`luac5.1`: 0 errores, `luacheck`: 0 warnings / 0 errors en los 20 archivos `.lua`).
