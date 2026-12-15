@@ -83,15 +83,12 @@ function ns.Norm(name)
 end
 
 local CHAR_DEFAULTS = {
-    point = { "CENTER", "CENTER", 280, -160 },
     aoe = "auto",
     role = nil,
     variant = {},
-    locked = false,
     enabled = true,
     spellBinds = {},
     buildPoint = { "CENTER", "CENTER", 40, 40 },
-    frameShown = false,
     minimapAngle = 220,
     choice = {},
     talentPlans = {},
@@ -112,7 +109,6 @@ ns.COLOR_KINDS = {
 }
 
 local SETTING_DEFAULTS = {
-    overlay = true,
     bars = true,
     barsCombatOnly = true,
     barCount = 5,
@@ -124,18 +120,15 @@ local SETTING_DEFAULTS = {
     barsGridStep = 32,
     barsPoint = { "CENTER", "CENTER", 0, -160 },
     barGlow = true,
-    size = 48,
     showSecond = true,
     showExtras = true,
     showText = true,
     locked = false,
-    combatOnly = false,
     interruptTiming = 3,
     aoeAt = 3,
     skipImmune = true,
-    dual = false,
     keybindText = true,
-    point = { "LEFT", "CENTER", -80, -150 },
+    talentWindowBar = false,
     colors = {},
 }
 for i = 1, #ns.COLOR_KINDS do
@@ -283,63 +276,6 @@ function ns.InitDB()
     RotationHelperEvolveCharDB = CopyDefaults(RotationHelperEvolveCharDB, CHAR_DEFAULTS)
     ns.db = RotationHelperEvolveDB
     ns.char = RotationHelperEvolveCharDB
-end
-
-local function DeepCopy(value)
-    if type(value) ~= "table" then return value end
-    local copy = {}
-    for k, v in pairs(value) do copy[k] = DeepCopy(v) end
-    return copy
-end
-
--- Copies account and character settings from the original RotationHelper addon
--- when both addons are loaded in the same session. Evolve-only bar settings are preserved.
-function ns.ImportFromOriginal()
-    local srcDb = _G.RotationHelperDB
-    local srcChar = _G.RotationHelperCharDB
-    if type(srcDb) ~= "table" and type(srcChar) ~= "table" then
-        ns.Print("RotationHelper data is not loaded. Enable RotationHelper once, /reload, click Import from RH (or run /rhe importoriginal), then disable it again.")
-        return false
-    end
-    ns.InitDB()
-    local libCount, planCount, bindCount = 0, 0, 0
-    if type(srcDb) == "table" then
-        if srcDb.enabled ~= nil then ns.db.enabled = srcDb.enabled end
-        if type(srcDb.library) == "table" then
-            ns.db.library = DeepCopy(srcDb.library)
-            libCount = #ns.db.library
-        end
-        if type(srcDb.settings) == "table" then
-            ns.db.settings = ns.db.settings or {}
-            local keepEvolve = { bars = true, barsCombatOnly = true, barCount = true, nowIconSize = true, cdIconSize = true, barsKeyPos = true, barsMinAlpha = true, barsBgAlpha = true, barsGridStep = true, barsPoint = true }
-            for k, v in pairs(srcDb.settings) do
-                if not keepEvolve[k] then
-                    ns.db.settings[k] = DeepCopy(v)
-                end
-            end
-        end
-    end
-    if type(srcChar) == "table" then
-        for k, v in pairs(srcChar) do
-            ns.char[k] = DeepCopy(v)
-        end
-        if type(ns.char.talentPlans) == "table" then planCount = #ns.char.talentPlans end
-        if type(ns.char.spellBinds) == "table" then
-            for _ in pairs(ns.char.spellBinds) do bindCount = bindCount + 1 end
-        end
-    end
-    ns.InitDB()
-    if ns.RebuildSpellBook then ns.RebuildSpellBook() end
-    if ns.RefreshSpec then ns.RefreshSpec() end
-    if ns.ScanBars then ns.ScanBars(true) end
-    if ns.OverlayRefresh then ns.OverlayRefresh() end
-    if ns.BarsRefresh then ns.BarsRefresh() end
-    if ns.RefreshSettingsPanel then ns.RefreshSettingsPanel() end
-    if ns.RefreshOptions then ns.RefreshOptions() end
-    if ns.RefreshTalentWindow then ns.RefreshTalentWindow() end
-    if ns.Tick then ns.Tick(true) end
-    ns.Print(string.format("Imported from RotationHelper (%d custom lists, %d talent plans, %d spell binds). You can now disable RotationHelper and /reload.", libCount, planCount, bindCount))
-    return true
 end
 
 local function UnitGuidIfMatch(unit, wantNorm)
@@ -755,24 +691,21 @@ SlashCmdList.ROTATIONHELPEREVOLVE = function(msg)
         if ns.ToggleBuilds then ns.ToggleBuilds() end
     elseif cmd == "options" or cmd == "settings" or cmd == "config" then
         if ns.ShowOptions then ns.ShowOptions() end
-    elseif cmd == "icons" or cmd == "hud" then
-        local on = not ns.Setting("overlay")
-        ns.SetSetting("overlay", on)
-        ns.Print(on and "Icon overlay on." or "Icon overlay off.")
-        if ns.Tick then ns.Tick(true) end
-        if ns.RefreshOptions then ns.RefreshOptions() end
-    elseif cmd == "bars" then
+    elseif cmd == "hud" or cmd == "bars" then
         local on = not ns.Setting("bars")
         ns.SetSetting("bars", on)
-        ns.Print(on and "Progress bars on." or "Progress bars off.")
+        ns.Print(on and "Evolve HUD on." or "Evolve HUD off.")
         if ns.BarsRefresh then ns.BarsRefresh() end
+        if ns.RefreshSettingsPanel then ns.RefreshSettingsPanel() end
         if ns.Tick then ns.Tick(true) end
         if ns.RefreshOptions then ns.RefreshOptions() end
-    elseif cmd == "importoriginal" or cmd == "importrh" then
-        ns.ImportFromOriginal()
     elseif cmd == "lock" then
-        ns.char.locked = not ns.char.locked
-        ns.Print(ns.char.locked and "Window locked." or "Window unlocked. Drag it with the left mouse button.")
+        local locked = not ns.Setting("locked")
+        ns.SetSetting("locked", locked)
+        if ns.BarsRefresh then ns.BarsRefresh() end
+        if ns.RefreshSettingsPanel then ns.RefreshSettingsPanel() end
+        if ns.Tick then ns.Tick(true) end
+        ns.Print(locked and "HUD locked." or "HUD unlocked — drag to move (grid snap active, Shift = free).")
     elseif cmd == "bind" then
         BindUnderMouse(rest)
     elseif cmd == "status" then
@@ -804,7 +737,7 @@ SlashCmdList.ROTATIONHELPEREVOLVE = function(msg)
             if not okTest then ns.Print("Glow test error: " .. tostring(err)) end
         end
     else
-        ns.Print("Commands: /rhe, /rhe options, /rhe icons, /rhe bars, /rhe importoriginal, /rhe test, /rhe aoe, /rhe role, /rhe variant, /rhe builds, /rhe lock, /rhe bind, /rhe status, /rhe power, /rhe overlay, /rhe range, /rhe enemies, /rhe immune, /rhe talents")
+        ns.Print("Commands: /rhe, /rhe options, /rhe hud, /rhe bars, /rhe test, /rhe aoe, /rhe role, /rhe variant, /rhe builds, /rhe lock, /rhe bind, /rhe status, /rhe power, /rhe overlay, /rhe range, /rhe enemies, /rhe immune, /rhe talents")
         ns.Print("Unknown spell: hover its icon in the spellbook and type /rhe bind English Name")
     end
 end

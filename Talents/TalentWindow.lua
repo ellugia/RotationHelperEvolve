@@ -31,8 +31,13 @@ local function PreviewDefault()
 end
 
 local planName
+local barFrame
 
 function ns.RefreshTalentWindow()
+    local enabled = ns.Setting and ns.Setting("talentWindowBar") == true
+    if barFrame then
+        if enabled then barFrame:Show() else barFrame:Hide() end
+    end
     if not planName then return end
     local plan = DefaultPlan()
     if plan then
@@ -93,13 +98,13 @@ local function Build(talents)
     local preview = ns.UIButton(bar, "Preview", previewW, PreviewDefault)
     preview:SetPoint("LEFT", apply, "RIGHT", gap, 0)
 
+    barFrame = bar
     Place(talents, bar)
     talents:HookScript("OnShow", function()
         Place(talents, bar)
         ns.RefreshTalentWindow()
     end)
     ns.RefreshTalentWindow()
-    bar:Show()
 end
 
 local function Attach()

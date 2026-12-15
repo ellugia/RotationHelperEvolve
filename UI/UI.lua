@@ -12,20 +12,6 @@ end
 
 local GOLD = { 0.8, 0.63, 0.3 }
 
--- The window is refreshed every tick. Setting the same text or texture again
--- is wasted work, so a value is only pushed to the widget when it changes.
-local function Say(fs, text)
-    if fs.rhText == text then return end
-    fs.rhText = text
-    fs:SetText(text)
-end
-
-local function SetIcon(tex, path)
-    if tex.rhIcon == path then return end
-    tex.rhIcon = path
-    tex:SetTexture(path)
-end
-
 local FLAT = {
     bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Buttons\\WHITE8X8",
@@ -159,21 +145,119 @@ ns.UITitle = TitleBar
 ns.UIPortrait = Portrait
 ns.UIPaint = PaintFlat
 
-local function SectionBar(parent, text)
-    local bar = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    bar:SetHeight(22)
-    if bar.SetBackdrop then
-        pcall(bar.SetBackdrop, bar, FLAT)
-        pcall(bar.SetBackdropColor, bar, 0.2, 0.15, 0.09, 1)
-        pcall(bar.SetBackdropBorderColor, bar, 0.55, 0.43, 0.22, 1)
+function ns.UINativeInset(frame)
+    local ok, inset = pcall(CreateFrame, "Frame", nil, frame, "InsetFrameTemplate")
+    if ok and type(inset) == "table" then
+        inset:SetAllPoints(frame)
+        inset:SetFrameLevel(math.max((frame:GetFrameLevel() or 1) - 1, 0))
+        if inset.EnableMouse then pcall(inset.EnableMouse, inset, false) end
+        return inset
     end
-    local label = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    label:SetPoint("CENTER", 0, 0)
-    label:SetText(text)
-    return bar
+    Inset(frame)
+    return nil
 end
 
-ns.UISection = SectionBar
+function ns.UINativeButton(parent, label, width, height, click)
+    local ok, btn = pcall(CreateFrame, "Button", nil, parent, "UIPanelButtonTemplate")
+    if ok and type(btn) == "table" and type(btn.SetText) == "function" then
+        btn:SetSize(width or 96, height or 22)
+        btn:SetText(label or "")
+        if click then btn:SetScript("OnClick", click) end
+        btn.rhNative = true
+        return btn
+    end
+    if ok and type(btn) == "table" and btn.Hide then btn:Hide() end
+    local fallback = Button(parent, label or "", width or 96, click)
+    if height then fallback:SetHeight(height) end
+    return fallback
+end
+
+function ns.UINativeWindow(host, titleText, portraitTex)
+    local ok, chrome = pcall(CreateFrame, "Frame", nil, host, "PortraitFrameTemplateNoCloseButton")
+    if ok and type(chrome) == "table" then
+        local level = host:GetFrameLevel() or 1
+        chrome:SetAllPoints(host)
+        chrome:SetFrameLevel(math.max(level - 1, 0))
+        if chrome.EnableMouse then pcall(chrome.EnableMouse, chrome, false) end
+        local function setTitle(_, text)
+            if type(chrome.SetTitle) == "function" then
+                pcall(chrome.SetTitle, chrome, text or "")
+            else
+                local title = (chrome.TitleContainer and chrome.TitleContainer.TitleText) or chrome.TitleText
+                if title and title.SetText then title:SetText(text or "") end
+            end
+        end
+        local function setPortrait(_, tex)
+            if not tex then return end
+            if type(chrome.SetPortraitToAsset) == "function" then
+                pcall(chrome.SetPortraitToAsset, chrome, tex)
+            else
+                local p = (chrome.PortraitContainer and chrome.PortraitContainer.portrait) or chrome.portrait
+                if p and p.SetTexture then p:SetTexture(tex) end
+            end
+        end
+        setTitle(nil, titleText)
+        setPortrait(nil, portraitTex)
+        local close
+        for _, tpl in ipairs({ "UIPanelCloseButtonNoScripts", "UIPanelCloseButton" }) do
+            local cOk, btn = pcall(CreateFrame, "Button", nil, host, tpl)
+            if cOk and type(btn) == "table" then
+                btn:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, 0)
+                btn:SetFrameLevel(math.max(level + 10, 600))
+                btn:SetScript("OnClick", function() host:Hide() end)
+                close = btn
+                break
+            end
+        end
+        return {
+            frame = chrome,
+            close = close,
+            SetTitle = setTitle,
+            SetPortrait = setPortrait,
+        }
+    end
+    if ok and type(chrome) == "table" and chrome.Hide then chrome:Hide() end
+    Backdrop(host)
+    local titleFs = TitleBar(host, titleText or "")
+    local portrait = Portrait(host, 52)
+    if portrait and portraitTex then portrait:SetTexture(portraitTex) end
+    local close = CreateFrame("Button", nil, host, "UIPanelCloseButton")
+    close:SetPoint("CENTER", host, "TOPRIGHT", -16, -15)
+    close:SetScript("OnClick", function() host:Hide() end)
+    return {
+        frame = host,
+        close = close,
+        SetTitle = function(_, text)
+            if titleFs and titleFs.SetText then titleFs:SetText(text or "") end
+        end,
+        SetPortrait = function(_, tex)
+            if portrait and portrait.SetTexture and tex then portrait:SetTexture(tex) end
+        end,
+    }
+end
+
+function ns.SetTooltip(widget, title, body)
+    if not widget then return end
+    local function onEnter(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(title or "", 1, 0.82, 0.2)
+        if body and body ~= "" then
+            GameTooltip:AddLine(body, 0.9, 0.9, 0.9, true)
+        end
+        GameTooltip:Show()
+    end
+    local function onLeave()
+        if GameTooltip then GameTooltip:Hide() end
+    end
+    if widget.HookScript then
+        pcall(widget.HookScript, widget, "OnEnter", onEnter)
+        pcall(widget.HookScript, widget, "OnLeave", onLeave)
+    else
+        widget:SetScript("OnEnter", onEnter)
+        widget:SetScript("OnLeave", onLeave)
+    end
+end
 
 -- /rh power: what the client gives us right now, and why each early step passes or fails.
 function ns.PrintPowerCheck()
@@ -252,7 +336,7 @@ function ns.PrintStatus()
 end
 
 function ns.Tick()
-    if not ui.frame or not ns.char then return end
+    if not ui.ready or not ns.char then return end
     if ns.InvalidateAuras then ns.InvalidateAuras() end
     if ns.state and ns.state.glowTestUntil then
         if GetTime() < ns.state.glowTestUntil then return end
@@ -260,12 +344,8 @@ function ns.Tick()
     end
     if not ns.char.enabled or ns.Dead() or (ns.Mounted() and not ns.InCombat()) then
         ns.ClearGlows()
-        if ns.OverlayUpdate then ns.OverlayUpdate(nil, nil, nil) end
         if ns.BarsUpdate then ns.BarsUpdate(nil) end
         if ns.Broadcast then ns.Broadcast(nil, nil, nil) end
-        if not ns.char.enabled then ui:Idle("Disabled")
-        elseif ns.Dead() then ui:Idle("Dead")
-        else ui:Idle("Mounted") end
         return
     end
     local first, second, ctx = ns.Suggest()
@@ -293,7 +373,6 @@ function ns.Tick()
         end
     end
     local active = (ctx and (ctx.buffMode or ctx.buffReady)) or ns.InCombat() or (ctx and ctx.enemy) or (ctx and ctx.role == "healer" and ctx.friend)
-    ui:Refresh(first, second, ctx, active)
     local glows = {}
     if active and first then
         glows[#glows + 1] = {
@@ -308,12 +387,6 @@ function ns.Tick()
     for i = 1, #extra do glows[#glows + 1] = extra[i] end
     local shownFirst = active and first or nil
     local shownSecond = active and second or nil
-    -- Dual shows the AoE pick as one more icon. Not while a buff is the suggestion.
-    local aoePick
-    if shownFirst and not (ctx and ctx.buffMode) and ns.Setting("dual") and ns.AoePick then
-        aoePick = ns.AoePick()
-    end
-    if ns.OverlayUpdate then ns.OverlayUpdate(shownFirst, shownSecond, extra, aoePick) end
     if ns.BarsUpdate then
         local relaxTarget = not ns.InCombat() and not (ctx and ctx.enemy) and not (ctx and ctx.role == "healer" and ctx.friend)
         local cdCount = tonumber(ns.Setting("barCount")) or 5
@@ -321,92 +394,12 @@ function ns.Tick()
         local grid = ns.GridData and ns.GridData(5, cdCount, ctx, first, second, barExtras, relaxTarget) or { top = {}, bottom = {} }
         ns.BarsUpdate(grid)
     end
-    if ns.Broadcast then ns.Broadcast(shownFirst, shownSecond, aoePick) end
-    if ui.note then
-        local bits = {}
-        for i = 1, #extra do
-            bits[#bits + 1] = (extra[i].reason or "Now") .. ": " .. extra[i].name
-        end
-        Say(ui.note, table.concat(bits, "   ·   "))
-    end
+    if ns.Broadcast then ns.Broadcast(shownFirst, shownSecond, nil) end
     if #glows == 0 then
         ns.ClearGlows()
         return
     end
-    local count = ns.GlowMany(glows)
-    if active and first and count == 0 and ui.next then
-        local follow = ui.next:GetText()
-        if follow and follow ~= "" then
-            Say(ui.next, follow .. "  ·  not on a bar")
-        else
-            Say(ui.next, "That spell is not on an action bar")
-        end
-    end
-end
-
-function ui:Idle(reason)
-    if self.title then Say(self.title, reason or "Out of combat") end
-    if self.next then Say(self.next, "Target an enemy or an ally.") end
-    if self.icon then SetIcon(self.icon, "Interface\\Icons\\INV_Misc_QuestionMark") end
-    if self.note then Say(self.note, "") end
-end
-
-function ui:Refresh(first, second, ctx, active)
-    local specName = ns.SPEC_NAMES[ctx.rotation or ctx.spec] or "—"
-    local _, variantName = ns.Variant()
-    local mode = ctx.aoe and "AoE" or "single target"
-    Say(self.meta, string.format("%s · %s · %s", specName, variantName or ns.PointText(), mode))
-    local aoeLabel = ns.char.aoe == "on" and "AoE: yes" or (ns.char.aoe == "off" and "AoE: no" or "AoE: auto")
-    if self.rotationButton then
-        local key = ns.ActiveRotation and ns.ActiveRotation()
-        local name = (key and ns.SPEC_NAMES and ns.SPEC_NAMES[key]) or key or "—"
-        self.rotationButton:SetText(name)
-    end
-    if self.aoeButton then self.aoeButton:SetText(aoeLabel) end
-    local role = ns.char.role or "auto"
-    if self.roleButton then self.roleButton:SetText("Role: " .. role) end
-    if not active then
-        self:Idle("Out of combat")
-        Say(self.meta, string.format("%s · %s · %s", specName, variantName or ns.PointText(), mode))
-        return
-    end
-    if ctx.buffReady and not first and not ctx.enemy and ctx.role ~= "healer" then
-        Say(self.title, "Buffs are up")
-        Say(self.next, "Target an enemy to see the next spell.")
-        SetIcon(self.icon, "Interface\\Icons\\INV_Misc_QuestionMark")
-        return
-    end
-    if not first then
-        Say(self.title, "Wait")
-        Say(self.next, "Waiting on a resource or a cooldown.")
-        SetIcon(self.icon, "Interface\\Icons\\INV_Misc_QuestionMark")
-        return
-    end
-    if ctx.buffMode then
-        Say(self.title, "Buff: " .. first.name)
-        local follow = "for " .. (first.forName or ctx.buffName or "target")
-        if second then
-            if second.forName and second.forName ~= (first.forName or ctx.buffName) then
-                follow = follow .. "   ·   Next: " .. second.name .. " for " .. second.forName
-            else
-                follow = follow .. "   ·   Next: " .. second.name
-            end
-        end
-        Say(self.next, follow)
-    else
-        Say(self.title, (first.reason and (first.reason .. ": ") or "") .. first.name)
-        Say(self.next, second and ("Next: " .. second.name) or "")
-    end
-    local icon
-    if first.macro and ns.MacroIndex and type(GetMacroInfo) == "function" then
-        local index = ns.MacroIndex(first.macro)
-        if index > 0 then
-            local infoOk, _, texture = ns.Call(GetMacroInfo, index)
-            icon = infoOk and ns.V(texture) or nil
-        end
-    end
-    if not icon and ns.SpellIcon then icon = ns.SpellIcon(first.spellId) end
-    SetIcon(self.icon, icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    ns.GlowMany(glows)
 end
 
 local function Place(frame, point)
@@ -419,181 +412,18 @@ local function Place(frame, point)
 end
 
 function ns.BuildUI()
-    if ui.frame then return end
-    local frame = CreateFrame("Frame", "RotationHelperEvolveFrame", UIParent, "BackdropTemplate")
-    frame:SetSize(420, 118)
-    Place(frame, ns.char.point)
-    frame:SetClampedToScreen(true)
-    frame:SetMovable(true)
-    frame:EnableMouse(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function(self)
-        if not ns.char.locked then self:StartMoving() end
-    end)
-    frame:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local point, _, relative, x, y = self:GetPoint()
-        ns.char.point = { point, relative, x, y }
-    end)
-    Backdrop(frame)
-    ui.frame = frame
-    local heading = TitleBar(frame, "Rotation Helper Evolve")
-    local portrait = Portrait(frame, 46)
-    local function PaintPortrait()
-        if SetPortraitTexture then pcall(SetPortraitTexture, portrait, "player") end
-    end
-    PaintPortrait()
-    frame:HookScript("OnShow", PaintPortrait)
-    frame:RegisterEvent("UNIT_PORTRAIT_UPDATE")
-    frame:SetScript("OnEvent", function(_, _, unit)
-        if unit == "player" then PaintPortrait() end
-    end)
-
-    local icon = frame:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(32, 32)
-    icon:SetPoint("TOPLEFT", 56, -38)
-    icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-    ui.icon = icon
-    if ns.AttachGoldRing then ns.AttachGoldRing(icon, 42) end
-
-    ui.title = Font(frame, "OVERLAY", "GameFontNormalLarge")
-    ui.title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 14, -2)
-    ui.title:SetPoint("RIGHT", frame, "RIGHT", -28, 0)
-    ui.title:SetText("Rotation Helper Evolve")
-
-    ui.meta = Font(frame, "OVERLAY", "GameFontHighlightSmall")
-    ui.meta:SetPoint("TOPLEFT", ui.title, "BOTTOMLEFT", 0, -2)
-    ui.meta:SetPoint("RIGHT", frame, "RIGHT", -8, 0)
-    ui.meta:SetText("Loading...")
-
-    ui.next = Font(frame, "OVERLAY", "GameFontDisableSmall")
-    ui.next:SetPoint("TOPLEFT", ui.meta, "BOTTOMLEFT", 0, -1)
-    ui.next:SetPoint("RIGHT", frame, "RIGHT", -8, 0)
-
-    ui.note = Font(frame, "OVERLAY", "GameFontHighlightSmall")
-    ui.note:SetPoint("BOTTOMLEFT", 12, 30)
-    Say(ui.note, "")
-
-    ui.rotationButton = Button(frame, "Rotation", 108, function()
-        if ns.CycleRotation then ns.CycleRotation() end
-        ns.Tick()
-    end)
-    ui.rotationButton:SetPoint("BOTTOMLEFT", 10, 8)
-    ui.rotationButton:SetScript("OnEnter", function(self)
-        PaintFlat(self, self.rhSelected, true)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Rotation", 1, 0.82, 0.2)
-        GameTooltip:AddLine("Click to switch to the next spec rotation.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    ui.rotationButton:SetScript("OnLeave", function(self)
-        PaintFlat(self, self.rhSelected)
-        GameTooltip:Hide()
-    end)
-
-    ui.aoeButton = Button(frame, "AoE: auto", 74, function()
-        if ns.char.aoe == "auto" then ns.char.aoe = "on"
-        elseif ns.char.aoe == "on" then ns.char.aoe = "off"
-        else ns.char.aoe = "auto" end
-        ns.Tick()
-    end)
-    ui.aoeButton:SetPoint("LEFT", ui.rotationButton, "RIGHT", 4, 0)
-
-    ui.roleButton = Button(frame, "Role: auto", 82, function()
-        local order = { nil, "dps", "tank", "healer" }
-        local nextRole = "dps"
-        for i = 1, #order do
-            if ns.char.role == order[i] then
-                nextRole = order[i + 1]
-                break
-            end
-        end
-        ns.char.role = nextRole
-        ns.Tick()
-    end)
-    ui.roleButton:SetPoint("LEFT", ui.aoeButton, "RIGHT", 4, 0)
-
-    ui.variantButton = Button(frame, "Variant", 62, function()
-        ns.CycleVariant()
-        ns.Tick()
-    end)
-    ui.variantButton:SetPoint("LEFT", ui.roleButton, "RIGHT", 4, 0)
-
-    ui.buildButton = Button(frame, "Builds", 56, function()
-        ns.ToggleBuilds()
-    end)
-    ui.buildButton:SetPoint("LEFT", ui.variantButton, "RIGHT", 4, 0)
-
-    frame:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-        GameTooltip:SetText("Rotation Helper Evolve", 1, 0.82, 0.2)
-        GameTooltip:AddLine("Drag the window with the left mouse button. /rhe lock locks it.", 1, 1, 1, true)
-        GameTooltip:AddLine("The first button switches the spec rotation.", 0.9, 0.9, 0.9, true)
-        GameTooltip:AddLine("AoE auto turns on at the enemy count set in Settings.", 0.9, 0.9, 0.9, true)
-        GameTooltip:AddLine("/rhe status lists spells the addon could not recognize.", 0.9, 0.9, 0.9, true)
-        GameTooltip:AddLine("The minimap button opens this window. Closing it does not stop the glow.", 0.9, 0.9, 0.9, true)
-        GameTooltip:Show()
-    end)
-    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-    close:SetPoint("CENTER", frame, "TOPRIGHT", -16, -15)
-    close:SetScript("OnClick", function()
-        ns.char.frameShown = false
-        frame:Hide()
-    end)
-
-    local gear = CreateFrame("Button", nil, frame, "BackdropTemplate")
-    gear:SetSize(20, 20)
-    gear:SetPoint("RIGHT", close, "LEFT", 4, 0)
-    gear:SetFrameLevel((close:GetFrameLevel() or frame:GetFrameLevel()) + 2)
-    if gear.SetBackdrop then gear:SetBackdrop(FLAT) end
-    pcall(gear.SetBackdropColor, gear, 0.09, 0.08, 0.06, 1)
-    pcall(gear.SetBackdropBorderColor, gear, GOLD[1], GOLD[2], GOLD[3], 1)
-    local gearIcon = gear:CreateTexture(nil, "ARTWORK")
-    gearIcon:SetSize(14, 14)
-    gearIcon:SetPoint("CENTER")
-    gearIcon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
-    gearIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local gearGlow = gear:CreateTexture(nil, "HIGHLIGHT")
-    gearGlow:SetPoint("TOPLEFT", 1, -1)
-    gearGlow:SetPoint("BOTTOMRIGHT", -1, 1)
-    gearGlow:SetColorTexture(1, 0.82, 0.2, 0.18)
-    gear:SetScript("OnClick", function()
-        if ns.ShowOptions then ns.ShowOptions() end
-    end)
-    gear:SetScript("OnEnter", function(self)
-        pcall(self.SetBackdropBorderColor, self, 1, 0.82, 0.2, 1)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Options", 1, 0.82, 0.2)
-        GameTooltip:Show()
-    end)
-    gear:SetScript("OnLeave", function(self)
-        pcall(self.SetBackdropBorderColor, self, GOLD[1], GOLD[2], GOLD[3], 1)
-        GameTooltip:Hide()
-    end)
-    heading:SetPoint("TOPRIGHT", gear, "TOPLEFT", -6, -4)
-    local reveal = false
-    frame:SetScript("OnHide", function()
-        if reveal then ns.char.frameShown = false end
-    end)
-    if ns.char.frameShown then frame:Show() else frame:Hide() end
-    reveal = true
-
+    if ui.ready then return end
+    ui.ready = true
     ns.BuildMinimapButton()
     ns.BuildBuildsWindow()
     ns.Tick()
 end
 
 function ns.ToggleMain()
-    if not ui.frame then return end
-    if ui.frame:IsShown() then
-        ns.char.frameShown = false
-        ui.frame:Hide()
-    else
-        ns.char.frameShown = true
-        ui.frame:Show()
-        ns.Tick()
+    if ns.ToggleOptions then
+        ns.ToggleOptions()
+    elseif ns.ShowOptions then
+        ns.ShowOptions()
     end
 end
 
@@ -637,16 +467,22 @@ function ns.BuildMinimapButton()
     end)
     button:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
     button:SetScript("OnClick", function(_, which)
-        if which == "RightButton" then ns.ToggleBuilds()
-        elseif IsControlKeyDown and IsControlKeyDown() and ns.ShowOptions then ns.ShowOptions()
-        else ns.ToggleMain() end
+        if which == "RightButton" then
+            local locked = not ns.Setting("locked")
+            ns.SetSetting("locked", locked)
+            if ns.BarsRefresh then ns.BarsRefresh() end
+            if ns.RefreshSettingsPanel then ns.RefreshSettingsPanel() end
+            if ns.Tick then ns.Tick(true) end
+            ns.Print(locked and "HUD locked." or "HUD unlocked — drag to move (grid snap active, Shift = free).")
+        else
+            ns.ToggleMain()
+        end
     end)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("Rotation Helper Evolve", 1, 0.82, 0.2)
-        GameTooltip:AddLine("Left click: show or hide the window.", 1, 1, 1, true)
-        GameTooltip:AddLine("Ctrl + left click: open settings.", 1, 1, 1, true)
-        GameTooltip:AddLine("Right click: talent builds.", 1, 1, 1, true)
+        GameTooltip:AddLine("Left click: open Rotation Helper Evolve.", 1, 1, 1, true)
+        GameTooltip:AddLine("Right click: lock or unlock HUD position.", 1, 1, 1, true)
         GameTooltip:AddLine("Drag to move around the minimap.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
@@ -659,6 +495,7 @@ function ns.BuildBuildsWindow()
     local frame = CreateFrame("Frame", "RotationHelperEvolveBuilds", UIParent, "BackdropTemplate")
     frame:SetSize(860, 720)
     Place(frame, ns.char.buildPoint)
+    frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
     frame:EnableMouse(true)
@@ -669,17 +506,10 @@ function ns.BuildBuildsWindow()
         local point, _, relative, x, y = self:GetPoint()
         ns.char.buildPoint = { point, relative, x, y }
     end)
-    Backdrop(frame)
     frame:Hide()
     ui.builds = frame
 
-    ui.buildTitle = TitleBar(frame, "Recommended builds")
-    local portrait = Portrait(frame, 52)
-    portrait:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
-
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-    close:SetPoint("CENTER", frame, "TOPRIGHT", -16, -15)
-    close:SetScript("OnClick", function() frame:Hide() end)
+    ui.buildsChrome = ns.UINativeWindow(frame, "Recommended builds", "Interface\\Icons\\INV_Misc_Book_09")
     if UISpecialFrames then
         local listed = false
         for i = 1, #UISpecialFrames do
@@ -692,8 +522,8 @@ function ns.BuildBuildsWindow()
     end
 
     local specs = CreateFrame("Frame", nil, frame)
-    specs:SetPoint("TOPLEFT", 52, -36)
-    specs:SetPoint("TOPRIGHT", -12, -36)
+    specs:SetPoint("TOPLEFT", 62, -32)
+    specs:SetPoint("TOPRIGHT", -12, -32)
     specs:SetHeight(22)
     ui.specPicks = specs
 
@@ -710,15 +540,23 @@ function ns.BuildBuildsWindow()
     ui.treeHost = host
 
     local orderBox = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-    orderBox:SetPoint("BOTTOMLEFT", 10, 32)
-    orderBox:SetPoint("BOTTOMRIGHT", -10, 32)
-    orderBox:SetHeight(174)
-    Inset(orderBox)
-    local orderTitle = SectionBar(orderBox, "Talents order")
-    orderTitle:SetPoint("TOPLEFT", 6, -6)
-    orderTitle:SetPoint("TOPRIGHT", -6, -6)
+    orderBox:SetPoint("BOTTOMLEFT", 12, 38)
+    orderBox:SetPoint("BOTTOMRIGHT", -12, 38)
+    orderBox:SetHeight(168)
+    ns.UINativeInset(orderBox)
+    local orderTitle = orderBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    orderTitle:SetPoint("TOPLEFT", 10, -8)
+    orderTitle:SetPoint("TOPRIGHT", -10, -8)
+    orderTitle:SetJustifyH("LEFT")
+    orderTitle:SetTextColor(1, 0.82, 0.25)
+    orderTitle:SetText("Talents order")
+    local orderRule = orderBox:CreateTexture(nil, "BORDER")
+    orderRule:SetPoint("TOPLEFT", 10, -24)
+    orderRule:SetPoint("TOPRIGHT", -10, -24)
+    orderRule:SetHeight(1)
+    orderRule:SetColorTexture(0.8, 0.63, 0.3, 0.45)
     local scroll = CreateFrame("ScrollFrame", "RotationHelperEvolveTalentOrderScroll", orderBox, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 8, -34)
+    scroll:SetPoint("TOPLEFT", 10, -30)
     scroll:SetPoint("BOTTOMRIGHT", -28, 8)
     local child = CreateFrame("Frame", nil, scroll)
     child:SetSize(780, 40)
@@ -733,14 +571,14 @@ function ns.BuildBuildsWindow()
     ui.orderChild = child
     ui.orderText = orderText
 
-    local link = Button(frame, "Copy link", 110, function()
+    local link = ns.UINativeButton(frame, "Copy link", 110, 22, function()
         local build = ui.selectedBuild
         if build then ns.ShowUrl(build.title, build.url) end
     end)
-    link:SetPoint("BOTTOMRIGHT", -12, 6)
+    link:SetPoint("BOTTOMRIGHT", -12, 10)
     ui.buildLink = link
 
-    local copyTalents = Button(frame, "Copy to talents", 120, function()
+    local copyTalents = ns.UINativeButton(frame, "Copy to talents", 126, 22, function()
         local build = ui.selectedBuild
         if not build or not ns.CopyBuildToTalentPlan then return end
         local plan, reason = ns.CopyBuildToTalentPlan(build)
@@ -760,7 +598,7 @@ function ns.BuildBuildsWindow()
     ui.buildCopy = copyTalents
 
     local foot = Font(frame, "OVERLAY", "GameFontDisableSmall")
-    foot:SetPoint("BOTTOMLEFT", 14, 12)
+    foot:SetPoint("BOTTOMLEFT", 14, 15)
     foot:SetPoint("RIGHT", copyTalents, "LEFT", -8, 0)
     foot:SetText("")
     ui.buildFoot = foot
@@ -809,7 +647,9 @@ local function SelectBuild(build)
         if ui.orderText then ui.orderText:SetText("") end
         return
     end
-    if ui.buildTitle then
+    if ui.buildsChrome and ui.buildsChrome.SetTitle then
+        ui.buildsChrome:SetTitle(build.title .. (build.points and ("  " .. build.points) or ""))
+    elseif ui.buildTitle then
         ui.buildTitle:SetText(build.title .. (build.points and ("  " .. build.points) or ""))
     end
     local note = ns.RenderBuildTrees and ns.RenderBuildTrees(ui.treeHost, build) or ""

@@ -1,8 +1,8 @@
 local _, ns = ...
 
 local opt = { cards = {}, labels = {}, adds = {}, rails = {}, knots = {}, counts = {} }
-local KIND = "rotation"
-local CARD_H, CARD_OPEN_H, CARD_GAP, INDENT = 74, 148, 14, 26
+local KIND = "hud"
+local CARD_H, CARD_OPEN_H, CARD_GAP, INDENT = 68, 148, 10, 26
 local GOLD = { 0.8, 0.63, 0.3 }
 local OPEN_ACCENT = { 1, 0.82, 0.2 }
 local BRANCH_ACCENT = { 0.72, 0.55, 0.95 }
@@ -17,6 +17,24 @@ local FLAT = {
 
 local function Button(parent, label, width, click)
     return ns.UIButton(parent, label, width, click)
+end
+
+local function NativeButton(parent, label, width, height, click)
+    if ns.UINativeButton then
+        return ns.UINativeButton(parent, label, width, height, click)
+    end
+    local b = ns.UIButton(parent, label, width, click)
+    if height then b:SetHeight(height) end
+    return b
+end
+
+local function SetButtonEnabled(btn, enabled)
+    if not btn then return end
+    if enabled then
+        if btn.Enable then btn:Enable() end
+    else
+        if btn.Disable then btn:Disable() end
+    end
 end
 
 local function Font(parent, layer, template)
@@ -61,17 +79,6 @@ local function Edit(parent, width)
     box:SetAutoFocus(false)
     box:SetFontObject(ChatFontNormal)
     return box
-end
-
-local function Panel(frame)
-    if ns.UIInset then
-        ns.UIInset(frame)
-        return
-    end
-    if not frame.SetBackdrop then return end
-    frame:SetBackdrop(FLAT)
-    frame:SetBackdropColor(0.03, 0.025, 0.02, 1)
-    frame:SetBackdropBorderColor(0.32, 0.25, 0.14, 1)
 end
 
 local function AttachIcon(button, size)
@@ -517,21 +524,20 @@ local function MakeCard()
     card.rail:SetPoint("TOPLEFT", 1, -1)
     card.rail:SetPoint("BOTTOMLEFT", 1, 1)
     card.rail:SetWidth(3)
+    card.iconBorder = card:CreateTexture(nil, "BORDER")
+    card.iconBorder:SetSize(36, 36)
+    card.iconBorder:SetPoint("TOPLEFT", 11, -15)
+    card.iconBorder:SetColorTexture(0.28, 0.24, 0.16, 0.9)
     card.icon = card:CreateTexture(nil, "ARTWORK")
-    card.icon:SetSize(32, 32)
-    card.icon:SetPoint("TOPLEFT", 12, -10)
+    card.icon:SetSize(34, 34)
+    card.icon:SetPoint("CENTER", card.iconBorder, "CENTER", 0, 0)
     card.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     card.title = Font(card, "OVERLAY", "GameFontHighlight")
-    card.title:SetPoint("TOPLEFT", 52, -8)
+    card.title:SetPoint("TOPLEFT", 56, -12)
     card.title:SetPoint("RIGHT", -186, 0)
-    local band = card:CreateTexture(nil, "BORDER")
-    band:SetPoint("TOPLEFT", 52, -32)
-    band:SetPoint("RIGHT", -8, 0)
-    band:SetHeight(22)
-    band:SetColorTexture(0.02, 0.018, 0.015, 1)
     card.cond = Font(card, "OVERLAY", "GameFontDisableSmall")
-    card.cond:SetPoint("LEFT", band, "LEFT", 6, 0)
-    card.cond:SetPoint("RIGHT", band, "RIGHT", -6, 0)
+    card.cond:SetPoint("TOPLEFT", 56, -32)
+    card.cond:SetPoint("RIGHT", -10, 0)
     card.cond:SetJustifyH("LEFT")
     card.up = Button(card, "Up", 36, function(self) MoveBlock(-1, self:GetParent().node) end)
     card.up:SetPoint("TOPRIGHT", -78, -8)
@@ -547,13 +553,13 @@ end
 local function PaintCard(card, selected, accent, disabled)
     if card.SetBackdropColor then
         if disabled then
-            card:SetBackdropColor(0.05, 0.05, 0.045, 0.75)
+            card:SetBackdropColor(0.05, 0.05, 0.06, 0.45)
         elseif selected then
-            card:SetBackdropColor(0.16, 0.12, 0.05, 1)
+            card:SetBackdropColor(0.18, 0.14, 0.06, 0.88)
         else
-            card:SetBackdropColor(0.07, 0.06, 0.05, 1)
+            card:SetBackdropColor(0.08, 0.08, 0.09, 0.72)
         end
-        card:SetBackdropBorderColor(accent[1], accent[2], accent[3], 1)
+        card:SetBackdropBorderColor(accent[1], accent[2], accent[3], selected and 0.9 or 0.35)
     end
     card.rail:SetColorTexture(accent[1], accent[2], accent[3], 1)
 end
@@ -646,12 +652,12 @@ local function RenderBlock(node, depth, editable, originX, width)
         accent = BRANCH_ACCENT
         card.icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
         card.title:ClearAllPoints()
-        card.title:SetPoint("TOPLEFT", 52, -8)
-        card.title:SetPoint("RIGHT", -(editable and 186 or 8), 0)
+        card.title:SetPoint("TOPLEFT", 56, -12)
+        card.title:SetPoint("RIGHT", -(editable and 186 or 10), 0)
         card.title:SetText("If")
         card.title:SetTextColor(0.92, 0.84, 1)
         card.cond:SetText(ns.StepSummary(node))
-        card.cond:SetTextColor(0.72, 0.68, 0.58)
+        card.cond:SetTextColor(0.75, 0.73, 0.68)
     else
         local spellId = ns.ResolveStep and ns.ResolveStep(node)
         local onBar = false
@@ -686,11 +692,11 @@ local function RenderBlock(node, depth, editable, originX, width)
         end
         card.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
         card.title:ClearAllPoints()
-        card.title:SetPoint("TOPLEFT", 52, -8)
-        card.title:SetPoint("RIGHT", -(editable and 186 or 8), 0)
+        card.title:SetPoint("TOPLEFT", 56, -12)
+        card.title:SetPoint("RIGHT", -(editable and 186 or 10), 0)
         card.title:SetText(node.macro or node.spell or "?")
-        if node.disabled then card.title:SetTextColor(0.45, 0.42, 0.38)
-        else card.title:SetTextColor(1, 0.9, 0.7) end
+        if node.disabled then card.title:SetTextColor(0.48, 0.46, 0.42)
+        else card.title:SetTextColor(1, 0.92, 0.74) end
         local sentence = ns.StepSummary(node)
         if node.macro then
             if macroMissing then sentence = sentence .. "  ·  missing macro"
@@ -699,7 +705,7 @@ local function RenderBlock(node, depth, editable, originX, width)
         elseif not onBar then sentence = sentence .. "  ·  not on a bar" end
         card.cond:SetText(sentence)
         if not spellId or not onBar then card.cond:SetTextColor(1, 0.62, 0.28)
-        else card.cond:SetTextColor(0.72, 0.68, 0.58) end
+        else card.cond:SetTextColor(0.74, 0.72, 0.66) end
     end
     if open then accent = OPEN_ACCENT end
     PaintCard(card, open, accent, node.disabled)
@@ -854,6 +860,126 @@ local function EditPlanTalent(button, mouseButton)
     ns.RefreshOptions()
 end
 
+local SIDE_TABS = {
+    { kind = "hud", title = "HUD Evolve", icon = "Interface\\Icons\\INV_Misc_Spyglass_03" },
+    { kind = "rotation", title = "Rotations", icon = "Interface\\Icons\\INV_Misc_Book_09" },
+    { kind = "situation", title = "Situational", icon = "Interface\\Icons\\INV_Shield_06" },
+    { kind = "settings", title = "Settings", icon = "Interface\\Icons\\Trade_Engineering" },
+    { kind = "talents", title = "Talents & Builds", icon = "Interface\\Icons\\Ability_Marksmanship", gapBefore = 18 },
+}
+
+local HYBRID_CLASS = {
+    WARRIOR = true, PALADIN = true, PRIEST = true, SHAMAN = true, DRUID = true,
+}
+
+local function ApplyInset(frame)
+    if ns.UINativeInset then return ns.UINativeInset(frame) end
+    if ns.UIInset then ns.UIInset(frame) end
+    return nil
+end
+
+local function PaintListRow(row, selected, hover)
+    if not row or not row.bg then return end
+    if selected then
+        row.bg:SetColorTexture(0.22, 0.17, 0.06, 0.85)
+        row.accent:Show()
+    elseif hover then
+        row.bg:SetColorTexture(1, 1, 1, 0.07)
+        row.accent:Hide()
+    else
+        row.bg:SetColorTexture(0.06, 0.06, 0.07, 0.55)
+        row.accent:Hide()
+    end
+end
+
+local function MakeListRow(parent)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetSize(236, 38)
+    row.bg = row:CreateTexture(nil, "BACKGROUND")
+    row.bg:SetAllPoints(row)
+    row.accent = row:CreateTexture(nil, "BORDER")
+    row.accent:SetPoint("TOPLEFT", 0, -2)
+    row.accent:SetPoint("BOTTOMLEFT", 0, 2)
+    row.accent:SetWidth(3)
+    row.accent:SetColorTexture(1, 0.82, 0.25, 1)
+    row.line = row:CreateTexture(nil, "BORDER")
+    row.line:SetPoint("BOTTOMLEFT", 0, 0)
+    row.line:SetPoint("BOTTOMRIGHT", 0, 0)
+    row.line:SetHeight(1)
+    row.line:SetColorTexture(1, 1, 1, 0.06)
+    row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.label:SetPoint("TOPLEFT", 10, -5)
+    row.label:SetPoint("TOPRIGHT", -6, -5)
+    row.label:SetJustifyH("LEFT")
+    row.sub = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.sub:SetPoint("BOTTOMLEFT", 10, 4)
+    row.sub:SetPoint("BOTTOMRIGHT", -6, 4)
+    row.sub:SetJustifyH("LEFT")
+    row:SetScript("OnEnter", function(self) PaintListRow(self, self.rhSelected, true) end)
+    row:SetScript("OnLeave", function(self) PaintListRow(self, self.rhSelected, false) end)
+    row:SetScript("OnClick", SelectListed)
+    return row
+end
+
+local function AnchorFooterButtons()
+    local anchor = (opt.deleteButton and opt.deleteButton:IsShown()) and opt.deleteButton or opt.copyButton
+    if not anchor or not opt.exportButton then return end
+    opt.exportButton:ClearAllPoints()
+    opt.exportButton:SetPoint("LEFT", anchor, "RIGHT", 6, 0)
+    if opt.importButton then
+        opt.importButton:ClearAllPoints()
+        opt.importButton:SetPoint("LEFT", opt.exportButton, "RIGHT", 6, 0)
+    end
+    if opt.defaultButton and opt.importButton then
+        opt.defaultButton:ClearAllPoints()
+        opt.defaultButton:SetPoint("LEFT", opt.importButton, "RIGHT", 6, 0)
+    end
+end
+
+local function CreateSideTab(parent, entry, onSelect)
+    local ok, tab = pcall(CreateFrame, "Frame", nil, parent, "LargeSideTabButtonTemplate")
+    if ok and type(tab) == "table" and tab.Icon
+        and type(tab.SetChecked) == "function" and type(tab.SetCustomOnMouseUpHandler) == "function" then
+        pcall(tab.SetFillToInterior, tab, true)
+        tab.Icon:SetSize(30, 30)
+        tab.Icon:SetTexCoord(0.03125, 0.96875, 0.03125, 0.96875)
+        tab.Icon:SetTexture(entry.icon)
+        tab.Icon:Show()
+        tab.tooltipText = entry.title
+        tab.rhKind = entry.kind
+        tab.rhChecked = false
+        tab.rhGame = true
+        tab:SetChecked(false)
+        pcall(tab.HookScript, tab, "OnMouseUp", function(self)
+            self:SetChecked(self.rhChecked and true or false)
+        end)
+        tab:SetCustomOnMouseUpHandler(function(_, btn, upInside)
+            if btn == "LeftButton" and upInside then onSelect(entry.kind) end
+        end)
+        return tab
+    end
+    if ok and type(tab) == "table" and tab.Hide then tab:Hide() end
+    local btn = Button(parent, "", 44, function() onSelect(entry.kind) end)
+    btn:SetSize(44, 44)
+    local icon = btn:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(28, 28)
+    icon:SetPoint("CENTER", 0, 0)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:SetTexture(entry.icon)
+    btn.rhKind = entry.kind
+    btn:SetScript("OnEnter", function(self)
+        ns.UIPaint(self, self.rhSelected, true)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(entry.title, 1, 0.82, 0.2)
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function(self)
+        ns.UIPaint(self, self.rhSelected)
+        GameTooltip:Hide()
+    end)
+    return btn
+end
+
 local function RefreshTalents()
     opt.counts = {}
     opt.openCard = nil
@@ -863,19 +989,11 @@ local function RefreshTalents()
     HideUnused("adds")
     HideUnused("rails")
     RefreshStepControls(false)
-    opt.rotationTab.rhSelected = false
-    opt.situationTab.rhSelected = false
-    opt.talentTab.rhSelected = true
-    ns.UIPaint(opt.rotationTab, false)
-    ns.UIPaint(opt.situationTab, false)
-    ns.UIPaint(opt.talentTab, true)
     opt.newButton:SetText("New")
     opt.copyButton:SetText("From me")
     opt.useButton:SetText("Apply")
     Shown(opt.exportButton, true)
     Shown(opt.importButton, true)
-    Shown(opt.deleteButton, true)
-    Shown(opt.defaultButton, true)
 
     local class = ns.Class()
     local plans = ns.TalentPlans and ns.TalentPlans() or {}
@@ -898,51 +1016,54 @@ local function RefreshTalents()
         local item = visible[i]
         local button = opt.listButtons[i]
         if not button then
-            button = Button(opt.listChild, "", 240, SelectListed)
-            button:SetHeight(36)
-            button.sub = button:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            button.sub:SetPoint("BOTTOMLEFT", 8, 3)
-            button.sub:SetPoint("BOTTOMRIGHT", -6, 3)
-            button.sub:SetJustifyH("LEFT")
+            button = MakeListRow(opt.listChild)
             opt.listButtons[i] = button
         end
-        button:SetScript("OnClick", SelectListed)
         button:Show()
         button.planId = item.id
         button.entryId = nil
         button.rhSelected = item.id == opt.talentId
-        button:SetText("")
-        button.label:ClearAllPoints()
-        button.label:SetPoint("TOPLEFT", 8, -4)
-        button.label:SetPoint("TOPRIGHT", -6, -4)
-        button.label:SetJustifyH("LEFT")
         button.label:SetText(item.name or "My talents")
         local points = ns.TalentPlanPoints and ns.TalentPlanPoints(item) or 0
         local limit = ns.TalentPointLimit and ns.TalentPointLimit()
         local pointsText = limit and (points .. " / " .. limit) or (points .. " points")
-        if defaultId and item.id == defaultId then pointsText = "Default · " .. pointsText end
+        local isDef = defaultId and item.id == defaultId
+        if isDef then
+            pointsText = "Default · " .. pointsText
+            button.sub:SetTextColor(1, 0.82, 0.25)
+        else
+            button.sub:SetTextColor(0.62, 0.62, 0.66)
+        end
         button.sub:SetText(pointsText)
-        ns.UIPaint(button, button.rhSelected)
+        PaintListRow(button, button.rhSelected, false)
         button:ClearAllPoints()
         button:SetPoint("TOPLEFT", 0, y)
-        button:SetWidth(240)
+        button:SetWidth(236)
         y = y - 40
     end
     for i = #visible + 1, #opt.listButtons do opt.listButtons[i]:Hide() end
-    opt.listChild:SetSize(240, math.max(40, -y))
+    opt.listChild:SetSize(236, math.max(40, -y))
 
     local plan = opt.talentId and ns.FindTalentPlan(opt.talentId) or nil
+    Shown(opt.name, plan ~= nil)
+    Shown(opt.tag, plan ~= nil)
+    Shown(opt.deleteButton, plan ~= nil)
+    Shown(opt.defaultButton, plan ~= nil)
+    SetButtonEnabled(opt.useButton, plan ~= nil)
+    SetButtonEnabled(opt.exportButton, plan ~= nil)
     opt.name:SetText(plan and plan.name or "")
     if plan then opt.name:Enable() else opt.name:Disable() end
     opt.tag:SetText("Talent plan")
     if opt.defaultButton then
-        local chosen = defaultId and opt.talentId == defaultId
-        opt.defaultButton.rhSelected = chosen and true or false
-        ns.UIPaint(opt.defaultButton, opt.defaultButton.rhSelected)
+        local chosen = plan and defaultId and opt.talentId == defaultId
+        opt.defaultButton:SetText(chosen and "Is Default" or "Set Default")
+        SetButtonEnabled(opt.defaultButton, plan ~= nil and not chosen)
     end
+    AnchorFooterButtons()
     if opt.frame then opt.frame:SetWidth(1180) end
     if opt.stepScroll then opt.stepScroll:Hide() end
     local trees = ns.ReadTalentTrees and ns.ReadTalentTrees() or nil
+    Shown(opt.talentEmpty, not plan)
     if plan and trees and opt.treeHost and ns.RenderBuildTrees then
         if ns.TrimTalentPlan then ns.TrimTalentPlan(plan)
         elseif ns.ClampTalentPlan then ns.ClampTalentPlan(plan) end
@@ -955,39 +1076,98 @@ local function RefreshTalents()
         opt.hint:SetText(note or "")
     else
         if opt.treeHost then opt.treeHost:Hide() end
-        if not trees then
-            opt.hint:SetText("Open the talent window once so the trees can be read, then build the plan here.")
+        if not plan then
+            opt.hint:SetText("Create a talent plan or browse Meta Builds to copy a recommended build.")
+        elseif not trees then
+            opt.hint:SetText("Open the talent window once (N) so the trees can be read, then edit the plan here.")
         else
-            opt.hint:SetText("New starts a plan. Left click adds a point, right click removes one. Default is the plan on the talent window. One plan is the default on its own.")
+            opt.hint:SetText("Left click adds a point, right click removes one. Default applies on WoW's talent pane.")
         end
     end
 end
 
 local function PaintTabs()
-    local tabs = {
-        rotation = opt.rotationTab, situation = opt.situationTab,
-        talents = opt.talentTab, settings = opt.settingsTab,
-    }
-    for kind, tab in pairs(tabs) do
-        if tab then
-            tab.rhSelected = KIND == kind
-            ns.UIPaint(tab, tab.rhSelected)
+    if not opt.sideTabs then return end
+    for i = 1, #opt.sideTabs do
+        local tab = opt.sideTabs[i]
+        local active = KIND == tab.rhKind
+        if tab.rhGame then
+            tab.rhChecked = active
+            tab:SetChecked(active)
+        else
+            tab.rhSelected = active
+            ns.UIPaint(tab, active)
         end
+    end
+end
+
+local function RefreshQuickHeader()
+    if not opt.quickRot then return end
+    local class = ns.Class and ns.Class()
+    local rotKey = ns.ActiveRotation and ns.ActiveRotation()
+    local rotName = (rotKey and ns.SPEC_NAMES and ns.SPEC_NAMES[rotKey]) or rotKey or "Rotation"
+    local rotText = "Rot: " .. rotName
+    opt.quickRot:SetText(rotText)
+    opt.quickRot:SetWidth(math.max(126, math.min(200, (#rotText * 7) + 26)))
+
+    if opt.chromeWin and opt.chromeWin.SetPortrait then
+        local portrait = (ns.OfficialSpecIcon and rotKey and ns.OfficialSpecIcon(rotKey))
+            or "Interface\\Icons\\Spell_Holy_SealOfMight"
+        opt.chromeWin:SetPortrait(portrait)
+    end
+
+    local aoeMode = ns.char and ns.char.aoe or "auto"
+    local aoeLabel = aoeMode == "on" and "AoE: yes" or (aoeMode == "off" and "AoE: no" or "AoE: auto")
+    opt.quickAoe:SetText(aoeLabel)
+
+    local prev = opt.quickRot
+    opt.quickAoe:ClearAllPoints()
+    opt.quickAoe:SetPoint("LEFT", prev, "RIGHT", 6, 0)
+    prev = opt.quickAoe
+
+    if HYBRID_CLASS[class] then
+        local role = (ns.char and ns.char.role) or "auto"
+        opt.quickRole:SetText("Role: " .. role)
+        opt.quickRole:ClearAllPoints()
+        opt.quickRole:SetPoint("LEFT", prev, "RIGHT", 6, 0)
+        opt.quickRole:Show()
+        prev = opt.quickRole
+    else
+        opt.quickRole:Hide()
+    end
+
+    local varVal, varLabel
+    if ns.Variant then varVal, varLabel = ns.Variant() end
+    if varVal then
+        local text = "Style: " .. (varLabel or varVal)
+        opt.quickVariant:SetText(text)
+        opt.quickVariant:SetWidth(math.max(106, math.min(176, (#text * 7) + 24)))
+        opt.quickVariant:ClearAllPoints()
+        opt.quickVariant:SetPoint("LEFT", prev, "RIGHT", 6, 0)
+        opt.quickVariant:Show()
+    else
+        opt.quickVariant:Hide()
+    end
+
+    if opt.buildsButton then
+        Shown(opt.buildsButton, KIND == "talents")
     end
 end
 
 function ns.RefreshOptions()
     if not opt.frame then return end
     PaintTabs()
-    -- The Settings tab has its own panel. The list, the editor and their buttons are not used there.
-    local settings = KIND == "settings"
-    Shown(opt.left, not settings)
-    Shown(opt.right, not settings)
-    Shown(opt.useButton, not settings)
-    Shown(opt.newButton, not settings)
-    Shown(opt.copyButton, not settings)
-    Shown(opt.settingsHost, settings)
-    if settings then
+    RefreshQuickHeader()
+    local isPanelTab = KIND == "hud" or KIND == "settings"
+    Shown(opt.left, not isPanelTab)
+    Shown(opt.right, not isPanelTab)
+    Shown(opt.useButton, not isPanelTab)
+    Shown(opt.newButton, not isPanelTab)
+    Shown(opt.copyButton, not isPanelTab)
+    Shown(opt.hudHost, KIND == "hud")
+    Shown(opt.settingsHost, KIND == "settings")
+    if opt.talentEmpty and KIND ~= "talents" then opt.talentEmpty:Hide() end
+    if isPanelTab then
         Shown(opt.deleteButton, false)
         Shown(opt.exportButton, false)
         Shown(opt.importButton, false)
@@ -1003,68 +1183,65 @@ function ns.RefreshOptions()
     end
     if opt.treeHost then opt.treeHost:Hide() end
     if opt.stepScroll then opt.stepScroll:Show() end
+    Shown(opt.name, true)
+    Shown(opt.tag, true)
     if opt.frame then opt.frame:SetWidth(920) end
     opt.counts = {}
     opt.openCard = nil
     local class = ns.Class()
     local className = (ns.CLASS_NAMES and ns.CLASS_NAMES[class]) or "this character"
-    opt.rotationTab.rhSelected = KIND == "rotation"
-    opt.situationTab.rhSelected = KIND == "situation"
-    if opt.talentTab then opt.talentTab.rhSelected = false end
-    ns.UIPaint(opt.rotationTab, opt.rotationTab.rhSelected)
-    ns.UIPaint(opt.situationTab, opt.situationTab.rhSelected)
-    if opt.talentTab then ns.UIPaint(opt.talentTab, false) end
     opt.newButton:SetText("New")
     opt.copyButton:SetText("Duplicate")
-    opt.useButton:SetText("Use this")
     Shown(opt.exportButton, true)
     Shown(opt.importButton, true)
     Shown(opt.defaultButton, false)
+    SetButtonEnabled(opt.exportButton, true)
     local entries, entry = CurrentEntry()
     opt.entry = entry
     if entry then opt.pickedId = entry.id end
     local active = ns.SelectedId(KIND)
+    local isActiveEntry = entry and entry.id == active
+    opt.useButton:SetText(isActiveEntry and "In use" or "Use this")
+    SetButtonEnabled(opt.useButton, entry ~= nil and not isActiveEntry)
     local y = 0
     for i = 1, #entries do
         local item = entries[i]
         local button = opt.listButtons[i]
         if not button then
-            button = Button(opt.listChild, "", 240, SelectListed)
-            button:SetHeight(36)
-            button.sub = button:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            button.sub:SetPoint("BOTTOMLEFT", 8, 3)
-            button.sub:SetPoint("BOTTOMRIGHT", -6, 3)
-            button.sub:SetJustifyH("LEFT")
+            button = MakeListRow(opt.listChild)
             opt.listButtons[i] = button
         end
-        button:SetScript("OnClick", SelectListed)
         button:Show()
         button.planId = nil
         button.entryId = item.id
         button.rhSelected = item.id == opt.pickedId
-        local label = item.name or "Rotation"
-        if item.builtin and KIND == "rotation" then label = label .. "   Built in" end
-        button:SetText("")
-        button.label:ClearAllPoints()
-        button.label:SetPoint("TOPLEFT", 8, -4)
-        button.label:SetPoint("TOPRIGHT", -6, -4)
-        button.label:SetJustifyH("LEFT")
-        button.label:SetText(label)
-        button.sub:SetText(item.id == active and "In use" or (item.builtin and "Built in" or "Custom"))
-        ns.UIPaint(button, button.rhSelected)
+        button.label:SetText(item.name or "Rotation")
+        local inUse = item.id == active
+        if inUse then
+            button.sub:SetText("In use")
+            button.sub:SetTextColor(1, 0.82, 0.25)
+        elseif item.builtin then
+            button.sub:SetText("Built in")
+            button.sub:SetTextColor(0.62, 0.62, 0.66)
+        else
+            button.sub:SetText("Custom")
+            button.sub:SetTextColor(0.45, 0.85, 1)
+        end
+        PaintListRow(button, button.rhSelected, false)
         button:ClearAllPoints()
         button:SetPoint("TOPLEFT", 0, y)
-        button:SetWidth(240)
+        button:SetWidth(236)
         y = y - 40
     end
     for i = #entries + 1, #opt.listButtons do opt.listButtons[i]:Hide() end
-    opt.listChild:SetSize(240, math.max(40, -y))
+    opt.listChild:SetSize(236, math.max(40, -y))
 
     local editable = entry and not entry.builtin
     opt.name:SetText(entry and entry.name or "")
     if editable then opt.name:Enable() else opt.name:Disable() end
     opt.tag:SetText(entry and entry.builtin and "Built in" or "Custom")
     Shown(opt.deleteButton, editable)
+    AnchorFooterButtons()
     if entry and entry.builtin and KIND == "situation" then
         opt.hint:SetText("Built-in blocks: blue interrupt, orange shield, green dispel, violet root. Duplicate to edit. " .. className .. ".")
     elseif entry and not entry.builtin and KIND == "rotation" then
@@ -1090,51 +1267,103 @@ function ns.BuildOptions()
     if opt.frame then return end
     local frame = CreateFrame("Frame", "RotationHelperEvolveOptions", UIParent, "BackdropTemplate")
     frame:SetSize(920, 640)
-    frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+    frame:SetPoint("CENTER", UIParent, "CENTER", 0, -10)
+    frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-    ns.UIBackdrop(frame)
     frame:Hide()
     Escape("RotationHelperEvolveOptions")
     opt.frame = frame
-    ns.UITitle(frame, "Rotation Helper Evolve")
-    local portrait = ns.UIPortrait(frame, 52)
-    portrait:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-    close:SetPoint("CENTER", frame, "TOPRIGHT", -16, -15)
-    close:SetScript("OnClick", function() frame:Hide() end)
+    opt.chromeWin = ns.UINativeWindow(frame, "", "Interface\\Icons\\Spell_Holy_SealOfMight")
+    local logoHolder = CreateFrame("Frame", nil, frame)
+    logoHolder:SetFrameLevel(math.max((frame:GetFrameLevel() or 1) + 12, 605))
+    logoHolder:EnableMouse(false)
+    logoHolder:SetAllPoints(frame)
+    local logo = logoHolder:CreateTexture(nil, "OVERLAY")
+    logo:SetTexture("Interface\\AddOns\\RotationHelperEvolve\\Textures\\logo")
+    logo:SetTexCoord(0, 1, 0, 171 / 256)
+    logo:SetSize(234, 78)
+    logo:SetPoint("BOTTOM", frame, "TOP", 0, -26)
+    opt.logo = logo
 
-    opt.rotationTab = Button(frame, "Rotations", 120, function()
-        KIND = "rotation"
-        opt.pickedId = nil
+    local function SelectTab(kind)
+        if KIND == kind and frame:IsShown() then return end
+        KIND = kind
+        if kind == "rotation" or kind == "situation" then opt.pickedId = nil end
         opt.selected = nil
         ns.RefreshOptions()
-    end)
-    opt.rotationTab:SetPoint("TOPLEFT", 56, -40)
-    opt.situationTab = Button(frame, "Situational", 120, function()
-        KIND = "situation"
-        opt.pickedId = nil
-        opt.selected = nil
+    end
+
+    opt.sideTabs = {}
+    local prevTab
+    for i = 1, #SIDE_TABS do
+        local entry = SIDE_TABS[i]
+        local tab = CreateSideTab(frame, entry, SelectTab)
+        if not prevTab then
+            tab:SetPoint("TOPLEFT", frame, "TOPRIGHT", -2, -52)
+        else
+            tab:SetPoint("TOPLEFT", prevTab, "BOTTOMLEFT", 0, -(2 + (entry.gapBefore or 0)))
+        end
+        opt.sideTabs[i] = tab
+        prevTab = tab
+    end
+
+    opt.quickRot = NativeButton(frame, "Rot: Spec", 136, 22, function()
+        if ns.CycleRotation then ns.CycleRotation() end
+        if ns.Tick then ns.Tick(true) end
         ns.RefreshOptions()
     end)
-    opt.situationTab:SetPoint("LEFT", opt.rotationTab, "RIGHT", 6, 0)
-    opt.talentTab = Button(frame, "Talents", 90, function()
-        KIND = "talents"
-        opt.selected = nil
+    opt.quickRot:SetPoint("TOPLEFT", 64, -31)
+    opt.quickRot:SetFrameLevel(math.max((frame:GetFrameLevel() or 1) + 4, 20))
+    if ns.SetTooltip then
+        ns.SetTooltip(opt.quickRot, "Active Rotation", "Click to cycle the active spec rotation.")
+    end
+
+    opt.quickAoe = NativeButton(frame, "AoE: auto", 86, 22, function()
+        if ns.char.aoe == "auto" then ns.char.aoe = "on"
+        elseif ns.char.aoe == "on" then ns.char.aoe = "off"
+        else ns.char.aoe = "auto" end
+        if ns.Tick then ns.Tick(true) end
         ns.RefreshOptions()
     end)
-    opt.talentTab:SetPoint("LEFT", opt.situationTab, "RIGHT", 6, 0)
-    opt.settingsTab = Button(frame, "Settings", 90, function()
-        KIND = "settings"
-        opt.selected = nil
+    opt.quickAoe:SetFrameLevel(opt.quickRot:GetFrameLevel())
+    if ns.SetTooltip then
+        ns.SetTooltip(opt.quickAoe, "AoE Mode", "Click to cycle: Auto (nameplates), Yes (always AoE), No (single target).")
+    end
+
+    opt.quickRole = NativeButton(frame, "Role: auto", 92, 22, function()
+        local order = { nil, "dps", "tank", "healer" }
+        local nextRole = "dps"
+        for i = 1, #order do
+            if ns.char.role == order[i] then
+                nextRole = order[i + 1]
+                break
+            end
+        end
+        ns.char.role = nextRole
+        if ns.Tick then ns.Tick(true) end
         ns.RefreshOptions()
     end)
-    opt.settingsTab:SetPoint("LEFT", opt.talentTab, "RIGHT", 6, 0)
-    opt.useButton = Button(frame, "Use this", 110, function()
+    opt.quickRole:SetFrameLevel(opt.quickRot:GetFrameLevel())
+    if ns.SetTooltip then
+        ns.SetTooltip(opt.quickRole, "Hybrid Role", "Click to override Tank, Healer, DPS, or keep Auto detection.")
+    end
+
+    opt.quickVariant = NativeButton(frame, "Style", 112, 22, function()
+        if ns.CycleVariant then ns.CycleVariant() end
+        if ns.Tick then ns.Tick(true) end
+        ns.RefreshOptions()
+    end)
+    opt.quickVariant:SetFrameLevel(opt.quickRot:GetFrameLevel())
+    if ns.SetTooltip then
+        ns.SetTooltip(opt.quickVariant, "Rotation Style", "Click to switch between built-in playstyle variants for this spec.")
+    end
+
+    opt.useButton = NativeButton(frame, "Use this", 104, 22, function()
         if KIND == "talents" then
             local plan = ns.FindTalentPlan(opt.talentId)
             if not plan then
@@ -1147,15 +1376,25 @@ function ns.BuildOptions()
         end
         local entry = opt.entry
         if entry then ns.SetSelected(KIND, entry.id) end
+        if ns.Tick then ns.Tick(true) end
         ns.RefreshOptions()
     end)
-    opt.useButton:SetPoint("TOPRIGHT", -16, -40)
+    opt.useButton:SetPoint("TOPRIGHT", -14, -31)
+    opt.useButton:SetFrameLevel(opt.quickRot:GetFrameLevel())
+
+    opt.buildsButton = NativeButton(frame, "Meta Builds", 104, 22, function()
+        if ns.ToggleBuilds then ns.ToggleBuilds() end
+    end)
+    opt.buildsButton:SetPoint("RIGHT", opt.useButton, "LEFT", -6, 0)
+    opt.buildsButton:SetFrameLevel(opt.quickRot:GetFrameLevel())
+    opt.buildsButton:Hide()
 
     local left = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-    left:SetPoint("TOPLEFT", 16, -72)
-    left:SetSize(280, 500)
+    left:SetPoint("TOPLEFT", 12, -60)
+    left:SetPoint("BOTTOMLEFT", 12, 46)
+    left:SetWidth(260)
     opt.left = left
-    Panel(left)
+    ApplyInset(left)
     local listScroll, listChild = Scroll(left)
     listScroll:SetPoint("TOPLEFT", 6, -6)
     listScroll:SetPoint("BOTTOMRIGHT", -28, 6)
@@ -1164,9 +1403,9 @@ function ns.BuildOptions()
 
     local right = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     right:SetPoint("TOPLEFT", left, "TOPRIGHT", 8, 0)
-    right:SetPoint("BOTTOMRIGHT", -16, 68)
+    right:SetPoint("BOTTOMRIGHT", -12, 46)
     opt.right = right
-    Panel(right)
+    ApplyInset(right)
     opt.name = Edit(right, 360)
     opt.name:SetPoint("TOPLEFT", 16, -16)
     opt.name:SetScript("OnEnterPressed", function(self)
@@ -1204,6 +1443,37 @@ function ns.BuildOptions()
     opt.treeHost:SetPoint("BOTTOMRIGHT", -8, 36)
     opt.treeHost:Hide()
 
+    local empty = CreateFrame("Frame", nil, right, "BackdropTemplate")
+    empty:SetSize(440, 152)
+    empty:SetPoint("CENTER", right, "CENTER", 0, 12)
+    if empty.SetBackdrop then
+        empty:SetBackdrop(FLAT)
+        empty:SetBackdropColor(0.06, 0.06, 0.07, 0.8)
+        empty:SetBackdropBorderColor(0.8, 0.63, 0.3, 0.45)
+    end
+    local emptyTitle = empty:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    emptyTitle:SetPoint("TOP", empty, "TOP", 0, -24)
+    emptyTitle:SetTextColor(1, 0.82, 0.25)
+    emptyTitle:SetText("No talent plans yet")
+    local emptyDesc = empty:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    emptyDesc:SetPoint("TOP", emptyTitle, "BOTTOM", 0, -10)
+    emptyDesc:SetWidth(380)
+    emptyDesc:SetJustifyH("CENTER")
+    if emptyDesc.SetWordWrap then emptyDesc:SetWordWrap(true) end
+    emptyDesc:SetText("Create a custom talent plan or import a recommended WoW Forever build from Meta Builds.")
+    local emptyNew = NativeButton(empty, "Create new plan", 145, 24, function()
+        local plan = ns.NewTalentPlan()
+        if plan then opt.talentId = plan.id end
+        ns.RefreshOptions()
+    end)
+    emptyNew:SetPoint("BOTTOMRIGHT", empty, "BOTTOM", -6, 22)
+    local emptyMeta = NativeButton(empty, "Browse Meta Builds", 155, 24, function()
+        if ns.ToggleBuilds then ns.ToggleBuilds() end
+    end)
+    emptyMeta:SetPoint("BOTTOMLEFT", empty, "BOTTOM", 6, 22)
+    empty:Hide()
+    opt.talentEmpty = empty
+
     opt.hint = Font(right, "OVERLAY", "GameFontDisableSmall")
     opt.hint:SetPoint("BOTTOMLEFT", 12, 12)
     opt.hint:SetPoint("BOTTOMRIGHT", -12, 12)
@@ -1225,7 +1495,7 @@ function ns.BuildOptions()
         host:Hide()
     end
 
-    opt.newButton = Button(frame, "New", 70, function()
+    opt.newButton = NativeButton(frame, "New", 76, 22, function()
         if KIND == "talents" then
             local plan = ns.NewTalentPlan()
             if plan then opt.talentId = plan.id end
@@ -1237,8 +1507,8 @@ function ns.BuildOptions()
         if item then opt.pickedId = item.id end
         ns.RefreshOptions()
     end)
-    opt.newButton:SetPoint("BOTTOMLEFT", 16, 14)
-    opt.copyButton = Button(frame, "Duplicate", 90, function()
+    opt.newButton:SetPoint("BOTTOMLEFT", 14, 14)
+    opt.copyButton = NativeButton(frame, "Duplicate", 92, 22, function()
         if KIND == "talents" then
             local plan = ns.FindTalentPlan(opt.talentId)
             if not plan then
@@ -1258,8 +1528,8 @@ function ns.BuildOptions()
         if item then opt.pickedId = item.id end
         ns.RefreshOptions()
     end)
-    opt.copyButton:SetPoint("LEFT", opt.newButton, "RIGHT", 4, 0)
-    opt.deleteButton = Button(frame, "Delete", 70, function()
+    opt.copyButton:SetPoint("LEFT", opt.newButton, "RIGHT", 6, 0)
+    opt.deleteButton = NativeButton(frame, "Delete", 76, 22, function()
         if KIND == "talents" then
             ns.DeleteTalentPlan(opt.talentId)
             opt.talentId = nil
@@ -1270,12 +1540,12 @@ function ns.BuildOptions()
         opt.selected = nil
         ns.RefreshOptions()
     end)
-    opt.deleteButton:SetPoint("LEFT", opt.copyButton, "RIGHT", 4, 0)
-    opt.exportButton = Button(frame, "Export", 70, function() ns.ShowTransfer(false) end)
-    opt.exportButton:SetPoint("LEFT", opt.deleteButton, "RIGHT", 4, 0)
-    opt.importButton = Button(frame, "Import", 70, function() ns.ShowTransfer(true) end)
-    opt.importButton:SetPoint("LEFT", opt.exportButton, "RIGHT", 4, 0)
-    opt.defaultButton = Button(frame, "Default", 80, function()
+    opt.deleteButton:SetPoint("LEFT", opt.copyButton, "RIGHT", 6, 0)
+    opt.exportButton = NativeButton(frame, "Export", 76, 22, function() ns.ShowTransfer(false) end)
+    opt.exportButton:SetPoint("LEFT", opt.deleteButton, "RIGHT", 6, 0)
+    opt.importButton = NativeButton(frame, "Import", 76, 22, function() ns.ShowTransfer(true) end)
+    opt.importButton:SetPoint("LEFT", opt.exportButton, "RIGHT", 6, 0)
+    opt.defaultButton = NativeButton(frame, "Set Default", 94, 22, function()
         if KIND ~= "talents" then return end
         local plan = ns.FindTalentPlan(opt.talentId)
         if not plan then
@@ -1285,12 +1555,13 @@ function ns.BuildOptions()
         if ns.SetDefaultTalentPlan then ns.SetDefaultTalentPlan(plan.id) end
         ns.RefreshOptions()
     end)
-    opt.defaultButton:SetPoint("LEFT", opt.importButton, "RIGHT", 4, 0)
+    opt.defaultButton:SetPoint("LEFT", opt.importButton, "RIGHT", 6, 0)
     opt.defaultButton:Hide()
 
     ns.BuildSpellPicker(frame)
     ns.BuildTransfer(frame)
     ns.BuildRules(frame)
+    if ns.BuildHudPanel then opt.hudHost = ns.BuildHudPanel(frame) end
     if ns.BuildSettingsPanel then opt.settingsHost = ns.BuildSettingsPanel(frame) end
 end
 
@@ -1298,7 +1569,8 @@ function ns.BuildSpellPicker(parent)
     local frame = CreateFrame("Frame", "RotationHelperEvolveSpellPicker", parent, "BackdropTemplate")
     frame:SetSize(420, 500)
     frame:SetPoint("CENTER", parent, "CENTER", 0, 0)
-    frame:SetFrameLevel(parent:GetFrameLevel() + 20)
+    frame:SetFrameStrata("DIALOG")
+    frame:SetFrameLevel(math.max((parent:GetFrameLevel() or 1) + 20, 620))
     ns.UIBackdrop(frame)
     frame:Hide()
     Escape("RotationHelperEvolveSpellPicker")
@@ -1321,7 +1593,8 @@ function ns.BuildTransfer(parent)
     local frame = CreateFrame("Frame", "RotationHelperEvolveTransfer", parent, "BackdropTemplate")
     frame:SetSize(520, 360)
     frame:SetPoint("CENTER", parent, "CENTER", 40, 0)
-    frame:SetFrameLevel(parent:GetFrameLevel() + 20)
+    frame:SetFrameStrata("DIALOG")
+    frame:SetFrameLevel(math.max((parent:GetFrameLevel() or 1) + 20, 620))
     ns.UIBackdrop(frame)
     frame:Hide()
     Escape("RotationHelperEvolveTransfer")
@@ -1340,7 +1613,7 @@ function ns.BuildTransfer(parent)
     box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     scroll:SetScrollChild(box)
     opt.transferBox = box
-    opt.transferApply = Button(frame, "Import", 90, function()
+    opt.transferApply = NativeButton(frame, "Import", 90, 22, function()
         local text = opt.transferBox:GetText()
         if opt.transferKind == "talents" then
             local plan, err = ns.ImportTalentPlan(text)
@@ -1379,7 +1652,8 @@ function ns.BuildRules(parent)
     local frame = CreateFrame("Frame", "RotationHelperEvolveRules", parent, "BackdropTemplate")
     frame:SetSize(480, 560)
     frame:SetPoint("CENTER", parent, "CENTER", 0, 0)
-    frame:SetFrameLevel(parent:GetFrameLevel() + 18)
+    frame:SetFrameStrata("DIALOG")
+    frame:SetFrameLevel(math.max((parent:GetFrameLevel() or 1) + 18, 618))
     ns.UIBackdrop(frame)
     frame:Hide()
     Escape("RotationHelperEvolveRules")
@@ -1561,6 +1835,14 @@ function ns.ShowOptions()
             CloseBlizzardOptions()
             if opt.frame and not opt.frame:IsShown() then opt.frame:Show() end
         end)
+    end
+end
+
+function ns.ToggleOptions()
+    if opt.frame and opt.frame:IsShown() then
+        opt.frame:Hide()
+    else
+        ns.ShowOptions()
     end
 end
 

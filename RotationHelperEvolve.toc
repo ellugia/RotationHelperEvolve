@@ -17,7 +17,6 @@ Game\SpellBook.lua
 Game\Spec.lua
 Game\Bars.lua
 UI\Glow.lua
-UI\Overlay.lua
 UI\BarsUI.lua
 Engine\Buffs.lua
 Engine\Immunity.lua

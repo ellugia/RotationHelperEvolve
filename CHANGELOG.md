@@ -2,6 +2,23 @@
 
 Todos los cambios notables de **RotationHelperEvolve** se documentan en este archivo.
 
+## [1.9.9-evolve.2] - 2026-12-15
+
+### Interfaz nativa WoW Forever (`Options/Options.lua`, `Options/SettingsTab.lua`, `UI/UI.lua`, `Textures/logo.tga`)
+- Ventana de configuración unificada con marco nativo `PortraitFrameTemplateNoCloseButton`, paneles `InsetFrameTemplate`, botones `UIPanelButtonTemplate`, botón de cierre elevado (`FrameLevel >= 600`) y strata `DIALOG` para mantenerse siempre por encima del HUD.
+- Cinco pestañas laterales derechas (`LargeSideTabButtonTemplate`): `HUD Evolve` (por defecto), `Rotations`, `Situational`, `Settings` y `Talents & Builds` (con separador).
+- Cabecera rápida contextual (`Rot:`, `AoE:`, `Role:` solo en híbridos, `Style:` solo cuando la spec tiene variantes) con tooltips y retrato dinámico de spec; cresta superior centrada con el logotipo propio (`Textures/logo.tga`).
+- Panel `HUD Evolve` equilibrado en 2 columnas (switches, sliders sin colisiones, control segmentado y rejilla de colores en 2 columnas), lista lateral y tarjetas de pasos rediseñadas sin caja negra opaca, estado vacío guiado en `Talents & Builds` y ventana `Meta Builds` migrada al marco nativo.
+- Botón del minimapa actualizado: clic izquierdo abre la ventana unificada y clic derecho bloquea/desbloquea la posición del HUD.
+
+### Integración de talentos opt-in (`Core/Core.lua`, `Talents/TalentWindow.lua`)
+- Barra `RHE` en la ventana de talentos del juego (`N`) desactivada por defecto (`talentWindowBar = false`), activable de forma opcional desde `Settings`.
+
+### Eliminación del helper legacy y limpieza (`RotationHelperEvolve.toc`, `UI/Overlay.lua`, `UI/UI.lua`, `Engine/Engine.lua`, `Core/Core.lua`, `Options/SettingsTab.lua`)
+- Eliminados `UI/Overlay.lua` (tira clásica y modo Dual), el mini-panel flotante `RotationHelperEvolveFrame`, `ns.AoePick`, el importador `Import from RH` y sus claves legacy en SavedVariables; conservados los brillos en barras de acción (`barGlow` / `UI/Glow.lua`).
+- Corregidos `/rhe hud` y `/rhe lock` para controlar directamente el HUD Evolve.
+- Verificación completa: `luac5.1` (19/19), `luacheck` (0 warnings / 0 errors) y smoke test automatizado de UI.
+
 ## [1.9.9-evolve.1] - 2026-12-15
 
 Base: **RotationHelper [Forever] 1.9.9** (por Ragunar).

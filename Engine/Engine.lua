@@ -806,19 +806,6 @@ function ns.Suggest()
     return picks[1], picks[2], ctx
 end
 
--- The first AoE step that matches, for the Dual display. Same list, target count forced to AoE.
-function ns.AoePick()
-    local ctx = ns.Context()
-    if not ctx.class or not ctx.rotation then return nil end
-    local list = ns.StepsFor and ns.StepsFor(ctx.class, ctx.rotation)
-        or (ns.ROTATIONS[ctx.class] and ns.ROTATIONS[ctx.class][ctx.rotation])
-    if not list then return nil end
-    ctx.aoe = true
-    local picks = {}
-    WalkRotation(list, ctx, picks)
-    return picks[1]
-end
-
 local URGENT_REASON = {
     Interrupt = true, Shield = true, Macro = true, Dispel = true, Root = true,
 }
