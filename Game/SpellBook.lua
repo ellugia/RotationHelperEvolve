@@ -2323,10 +2323,8 @@ function ns.UnitCast(unit)
         local raw = name
         name = ns.V(name)
         -- A hidden name is still a cast. The unit is casting, only the spell is unknown.
-        local hidden = false
         if type(name) ~= "string" or name == "" then
             if raw == nil or name ~= nil then return nil end
-            hidden = true
             name = "?"
         end
         local startT = tonumber(ns.V(startMS))
@@ -2335,18 +2333,27 @@ function ns.UnitCast(unit)
         if endT and endT > 100000 then endT = endT / 1000 end
         local flag = ns.V(notInterruptible)
         local interruptible = flag == false
+        local secretNI = nil
         if flag == nil and notInterruptible ~= nil and type(canaccessvalue) == "function" and not canaccessvalue(notInterruptible) then
             interruptible = true
+            secretNI = notInterruptible
         end
         -- With the flag hidden, the client's own "now interruptible" and
-        -- "not interruptible" events for the target decide, else interruptible.
-        if hidden and flag == nil and unit == "target" and ns.state and ns.state.targetKick == false then
-            interruptible = false
+        -- "not interruptible" events for the target decide, else let C++ mask via SetAlphaFromBoolean.
+        if flag == nil and unit == "target" and ns.state then
+            if ns.state.targetKick == false then
+                interruptible = false
+                secretNI = nil
+            elseif ns.state.targetKick == true then
+                interruptible = true
+                secretNI = nil
+            end
         end
         local now = GetTime()
         return {
             name = name,
             interruptible = interruptible,
+            notInterruptibleSecret = secretNI,
             remaining = endT and math.max(0, endT - now) or nil,
             total = (startT and endT) and math.max(0, endT - startT) or nil,
             channel = channel,

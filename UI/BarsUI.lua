@@ -329,7 +329,13 @@ local function SetTileGlow(tile, mode, color, side)
 end
 
 local function CreateTile(key)
-    local tile = CreateFrame("Frame", nil, frame)
+    local secretMask = CreateFrame("Frame", nil, frame)
+    secretMask:SetAllPoints(frame)
+    secretMask:SetFrameLevel(frame:GetFrameLevel() + 1)
+    secretMask:EnableMouse(false)
+    secretMask:SetAlpha(1)
+
+    local tile = CreateFrame("Frame", nil, secretMask)
     tile:SetFrameLevel(frame:GetFrameLevel() + 2)
 
     local content = CreateFrame("Frame", nil, tile)
@@ -461,6 +467,8 @@ local function CreateTile(key)
     queuedTag:Hide()
 
     tile.key = key
+    tile.secretMask = secretMask
+    tile.secretMasked = false
     tile.content = content
     tile.border = border
     tile.icon = icon
@@ -1209,7 +1217,7 @@ function ns.BarsUpdate(grid)
     local showKeys = ns.Setting("keybindText") ~= false
     for k in pairs(activeKeys) do activeKeys[k] = nil end
 
-    local function assignTile(item, mode, index, count, size, yPos)
+    local function assignTile(item, mode, index, count, size, yPos, txOverride)
         local key = ItemKey(item)
         activeKeys[key] = true
         local tile = FindTile(key)
@@ -1221,7 +1229,17 @@ function ns.BarsUpdate(grid)
             isNew = true
         end
 
-        local tx = CenteredX(index, count, size, GAP)
+        if item.secretHide ~= nil then
+            tile.secretMasked = true
+            if tile.secretMask and tile.secretMask.SetAlphaFromBoolean then
+                pcall(tile.secretMask.SetAlphaFromBoolean, tile.secretMask, item.secretHide, 0, 1)
+            end
+        elseif tile.secretMasked then
+            tile.secretMasked = false
+            if tile.secretMask then tile.secretMask:SetAlpha(1) end
+        end
+
+        local tx = txOverride ~= nil and txOverride or CenteredX(index, count, size, GAP)
         tile.tx = tx
         tile.ty = yPos
         tile.tside = size
@@ -1297,8 +1315,30 @@ function ns.BarsUpdate(grid)
 
     local row1Y = PAD
     local row2Y = PAD + nowSize + CAPTION_H
+    local secretCount, normalCount = 0, 0
     for i = 1, #topList do
-        assignTile(topList[i], "top", i, #topList, nowSize, row1Y)
+        if topList[i].secretHide ~= nil then secretCount = secretCount + 1
+        else normalCount = normalCount + 1 end
+    end
+    if secretCount > 0 and normalCount > 0 then
+        local firstNormalX = CenteredX(1, normalCount, nowSize, GAP)
+        local secretIdx, normalIdx = 0, 0
+        for i = 1, #topList do
+            local item = topList[i]
+            local tx
+            if item.secretHide ~= nil then
+                secretIdx = secretIdx + 1
+                tx = firstNormalX - (secretCount - secretIdx + 1) * (nowSize + GAP)
+            else
+                normalIdx = normalIdx + 1
+                tx = CenteredX(normalIdx, normalCount, nowSize, GAP)
+            end
+            assignTile(item, "top", i, #topList, nowSize, row1Y, tx)
+        end
+    else
+        for i = 1, #topList do
+            assignTile(topList[i], "top", i, #topList, nowSize, row1Y)
+        end
     end
     for i = 1, #bottomList do
         assignTile(bottomList[i], "bottom", i, #bottomList, cdSize, row2Y)
@@ -1318,8 +1358,15 @@ function ns.BarsUpdate(grid)
     textureStale = false
 
     local capText = ""
-    if ns.Setting("showText") ~= false and topList[1] then
-        local first = topList[1]
+    local capItem
+    for i = 1, #topList do
+        if topList[i].secretHide == nil then
+            capItem = topList[i]
+            break
+        end
+    end
+    if ns.Setting("showText") ~= false and capItem then
+        local first = capItem
         capText = (first.reason and (first.reason .. ": ") or "") .. (first.name or first.key or "")
         local firstOor = (not first.demoKey) and (not first.isStance) and first.spellId and ns.SpellOutOfRange and ns.SpellOutOfRange(first.spellId, "target") or false
         if firstOor then

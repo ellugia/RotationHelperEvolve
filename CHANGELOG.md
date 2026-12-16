@@ -2,6 +2,13 @@
 
 Todos los cambios notables de **RotationHelperEvolve** se documentan en este archivo.
 
+## [1.9.9-evolve.3] - 2026-12-16
+
+### Filtrado de casteos no cortables (`SpellBook.lua`, `Engine.lua`, `Custom.lua`, `BarsUI.lua`, `Glow.lua`)
+- Captura nativa del booleano secreto `notInterruptible` de `UnitCastingInfo` / `UnitChannelInfo` en WoW Forever (`16001`) y soporte completo de `UNIT_SPELLCAST_NOT_INTERRUPTIBLE` aunque el nombre del hechizo sea visible.
+- Ocultación en cliente C++ mediante `SetAlphaFromBoolean(notInterruptible, 0, 1)` sobre un contenedor máscara de los tiles de `Interrupt` en el HUD Evolve (`secretMask`) y sobre los brillos en barras de acción.
+- Centrado de la fila superior sin desplazamientos ni huecos cuando el casteo enemigo es gris (no cortable), evitando además filtrar `Interrupt:` en la etiqueta de texto inferior y preservando el brillo normal si la habilidad compartida corresponde a la rotación principal (ej. `Earth Shock`).
+
 ## [1.9.9-evolve.2] - 2026-12-15
 
 ### Interfaz nativa WoW Forever (`Options/Options.lua`, `Options/SettingsTab.lua`, `UI/UI.lua`, `Textures/logo.tga`)

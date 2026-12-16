@@ -220,6 +220,7 @@ local function WalkSituations(list, ctx, cast, out, state)
                         out[#out + 1] = {
                             spellId = spellId, name = step.macro, macro = step.macro, key = step.macro,
                             color = color, reason = reason,
+                            secretHide = (when == "interrupt" and cast) and cast.notInterruptibleSecret or nil,
                         }
                     end
                 end
@@ -245,6 +246,7 @@ local function WalkSituations(list, ctx, cast, out, state)
                     out[#out + 1] = {
                         spellId = spellId, name = label or step.spell, key = step.spell,
                         color = color, reason = reason,
+                        secretHide = (when == "interrupt" and cast) and cast.notInterruptibleSecret or nil,
                     }
                 end
             end

@@ -71,6 +71,11 @@ local function HideEntry(entry)
     if entry.fallback then entry.fallback:Hide() end
     entry.shown = false
     entry.color = nil
+    if entry.secretMasked then
+        entry.secretMasked = false
+        if entry.proc then entry.proc:SetAlpha(1) end
+        if entry.fallback then entry.fallback:SetAlpha(0.85) end
+    end
 end
 
 local function ShowOne(entry, color)
@@ -100,13 +105,27 @@ local function ButtonShown(button)
     return true
 end
 
-local function Apply(wanted)
+local function Apply(wanted, wantedSecret)
     for button, color in pairs(wanted) do
         local entry = Overlay(button)
         if not entry.shown or entry.color ~= color then
             ShowOne(entry, color)
             entry.shown = true
             entry.color = color
+        end
+        local secret = wantedSecret and wantedSecret[button]
+        if secret ~= nil then
+            entry.secretMasked = true
+            if entry.proc and entry.proc.SetAlphaFromBoolean then
+                pcall(entry.proc.SetAlphaFromBoolean, entry.proc, secret, 0, 1)
+            end
+            if entry.fallback and entry.fallback.SetAlphaFromBoolean then
+                pcall(entry.fallback.SetAlphaFromBoolean, entry.fallback, secret, 0, 0.85)
+            end
+        elseif entry.secretMasked then
+            entry.secretMasked = false
+            if entry.proc then entry.proc:SetAlpha(1) end
+            if entry.fallback then entry.fallback:SetAlpha(0.85) end
         end
     end
     for button, entry in pairs(overlays) do
@@ -118,6 +137,8 @@ end
 
 function ns.GlowMany(entries)
     local wanted = {}
+    local wantedSecret = {}
+    local solid = {}
     local count = 0
     for i = 1, #(entries or {}) do
         local item = entries[i]
@@ -128,7 +149,17 @@ function ns.GlowMany(entries)
             for n = 1, #list do
                 local button = list[n]
                 if ButtonShown(button) then
-                    wanted[button] = color
+                    if not (item.secretHide ~= nil and solid[button]) then
+                        wanted[button] = color
+                    end
+                    if item.secretHide ~= nil then
+                        if not solid[button] then
+                            wantedSecret[button] = item.secretHide
+                        end
+                    else
+                        solid[button] = true
+                        wantedSecret[button] = nil
+                    end
                 end
             end
         end
@@ -137,7 +168,7 @@ function ns.GlowMany(entries)
     if ns.Setting("barGlow") == false then
         Apply({})
     else
-        Apply(wanted)
+        Apply(wanted, wantedSecret)
     end
     return count
 end

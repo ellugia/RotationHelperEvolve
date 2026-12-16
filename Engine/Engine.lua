@@ -516,7 +516,7 @@ local function AimedAtPlayer(unit)
     return UnitExists(other) and ns.SameUnit(other, "player")
 end
 
-local function AddSituation(list, spellId, name, key, color, reason)
+local function AddSituation(list, spellId, name, key, color, reason, secretHide)
     for i = 1, #list do
         if list[i].spellId == spellId then return end
     end
@@ -526,6 +526,7 @@ local function AddSituation(list, spellId, name, key, color, reason)
         key = key,
         color = color,
         reason = reason,
+        secretHide = secretHide,
     }
 end
 
@@ -548,7 +549,7 @@ function ns.Situations(ctx)
                 local spellId, label = ReadySpell(keys[i])
                 -- A monster that ignores this interrupt or stun: try the next one.
                 if spellId and not ns.SpellImmune(keys[i], ctx, true) then
-                    AddSituation(list, spellId, label, keys[i], BLUE, "Interrupt")
+                    AddSituation(list, spellId, label, keys[i], BLUE, "Interrupt", cast.notInterruptibleSecret)
                     break
                 end
             end
@@ -1086,6 +1087,7 @@ function ns.GridData(maxTop, maxBottom, ctx, first, second, extras, relaxTarget)
             missingPower = item.missingPower and true or false,
             isStance = (item.isStance or item.selfPrep or item.reason == "Stance" or item.reason == "Aura") and true or false,
             offGcd = (item.offGcd or item.reason == "Also" or (ns.IsOffGcdSpell and ns.IsOffGcdSpell(item.key or item.name))) and true or false,
+            secretHide = item.secretHide,
         }
         return true
     end
