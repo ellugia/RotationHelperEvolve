@@ -177,9 +177,7 @@ local function Swimming()
 end
 
 local function Spec()
-    local rot = (ns.ActiveRotation and ns.ActiveRotation()) or ns.Spec() or ""
-    if ns.RH_BASE_SPEC and ns.RH_BASE_SPEC[rot] then rot = ns.RH_BASE_SPEC[rot] end
-    return rot
+    return (ns.ActiveRotation and ns.ActiveRotation()) or ns.Spec() or ""
 end
 
 local function SpellName(spellId)
@@ -1005,9 +1003,6 @@ if blessingCast.RegisterEvent then blessingCast:RegisterEvent("UNIT_SPELLCAST_SU
 function ns.StanceSuggest()
     local class = ns.Class()
     local rotation = (ns.ActiveRotation and ns.ActiveRotation()) or Spec()
-    if ns.RH_BASE_SPEC and ns.RH_BASE_SPEC[rotation] then
-        rotation = ns.RH_BASE_SPEC[rotation]
-    end
     local form = ns.Form and ns.Form() or nil
     local item
     local reason = "Stance"

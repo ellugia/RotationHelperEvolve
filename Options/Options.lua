@@ -2,6 +2,7 @@ local _, ns = ...
 
 local opt = { cards = {}, labels = {}, adds = {}, rails = {}, knots = {}, counts = {} }
 local KIND = "hud"
+local TALENT_VIEW = "plans"
 local CARD_H, CARD_OPEN_H, CARD_GAP, INDENT = 68, 148, 10, 26
 local GOLD = { 0.8, 0.63, 0.3 }
 local OPEN_ACCENT = { 1, 0.82, 0.2 }
@@ -252,7 +253,6 @@ local RULES = {
     { key = "unlessAura", label = "Unless aura and buff", kind = "unless", values = { 1, 2, 3, 4, 5 } },
     { key = "anyBuff", label = "While any buff", kind = "spellList" },
     { head = "When it is allowed" },
-    { key = "variant", label = "Variant", kind = "variant" },
     { key = "notForm", label = "Not in form", kind = "form" },
     { key = "ifReady", label = "When ready", kind = "spell" },
     { key = "unlessReady", label = "Unless ready", kind = "spell" },
@@ -266,24 +266,6 @@ local RULES = {
 }
 
 local FORMS = { "battle", "berserker", "defensive", "cat", "bear", "moonkin" }
-
-local function VariantKeys()
-    local class = ns.Class()
-    local specs = ns.BuiltinSpecs and ns.BuiltinSpecs(class) or {}
-    local keys, seen = {}, {}
-    for i = 1, #specs do
-        local kinds = ns.VariantsFor and ns.VariantsFor(class, specs[i])
-        if kinds then
-            for j = 1, #kinds do
-                if not seen[kinds[j]] then
-                    seen[kinds[j]] = true
-                    keys[#keys + 1] = kinds[j]
-                end
-            end
-        end
-    end
-    return keys
-end
 
 local function Down(name)
     if name == "shift" then return type(IsShiftKeyDown) == "function" and IsShiftKeyDown() end
@@ -324,10 +306,6 @@ local function RuleText(node, rule)
         if value == "undead" or value == "demon" then text = value
         elseif type(value) == "table" then text = "undead or demon" end
         return rule.label .. ": " .. text
-    end
-    if rule.kind == "variant" then
-        local label = value and ns.VariantLabel and ns.VariantLabel(value) or value
-        return rule.label .. ": " .. (label or "off")
     end
     if rule.kind == "number" then
         if value == nil then return rule.label .. ": off" end
@@ -390,8 +368,6 @@ local function ApplyRule(rule, mouseButton)
         if nxt == "both" then node.creature = { "undead", "demon" }
         elseif nxt == "off" then node.creature = nil
         else node.creature = nxt end
-    elseif rule.kind == "variant" then
-        node.variant = Cycle(WithOff(VariantKeys()), node.variant)
     elseif rule.kind == "spell" then
         PickAura(function(key)
             node[rule.key] = key
@@ -466,17 +442,12 @@ function ns.RefreshRules()
         else
             buttonIndex = buttonIndex + 1
             local button = opt.ruleButtons[buttonIndex]
-            local hide = rule.kind == "variant" and #VariantKeys() == 0
-            if hide then
-                button:Hide()
-            else
-                button:Show()
-                button.rule = rule
-                button:SetText(RuleText(node, rule))
-                button:ClearAllPoints()
-                button:SetPoint("TOPLEFT", 0, y)
-                y = y - 24
-            end
+            button:Show()
+            button.rule = rule
+            button:SetText(RuleText(node, rule))
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", 0, y)
+            y = y - 24
         end
     end
     for i = headIndex + 1, #opt.ruleHeads do opt.ruleHeads[i]:Hide() end
@@ -822,7 +793,9 @@ local function RefreshStepControls(editable)
 end
 
 local function SelectListed(self)
-    if KIND == "talents" then
+    if KIND == "talents" and TALENT_VIEW == "meta" then
+        opt.metaBuild = self.build
+    elseif KIND == "talents" then
         opt.talentId = self.planId
     else
         opt.pickedId = self.entryId
@@ -868,10 +841,6 @@ local SIDE_TABS = {
     { kind = "talents", title = "Talents & Builds", icon = "Interface\\Icons\\Ability_Marksmanship", gapBefore = 18 },
 }
 
-local HYBRID_CLASS = {
-    WARRIOR = true, PALADIN = true, PRIEST = true, SHAMAN = true, DRUID = true,
-}
-
 local function ApplyInset(frame)
     if ns.UINativeInset then return ns.UINativeInset(frame) end
     if ns.UIInset then ns.UIInset(frame) end
@@ -915,8 +884,21 @@ local function MakeListRow(parent)
     row.sub:SetPoint("BOTTOMLEFT", 10, 4)
     row.sub:SetPoint("BOTTOMRIGHT", -6, 4)
     row.sub:SetJustifyH("LEFT")
-    row:SetScript("OnEnter", function(self) PaintListRow(self, self.rhSelected, true) end)
-    row:SetScript("OnLeave", function(self) PaintListRow(self, self.rhSelected, false) end)
+    row:SetScript("OnEnter", function(self)
+        PaintListRow(self, self.rhSelected, true)
+        if self.tipTitle and GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(self.tipTitle, 1, 0.82, 0.2)
+            if self.tipBody and self.tipBody ~= "" then
+                GameTooltip:AddLine(self.tipBody, 1, 1, 1, true)
+            end
+            GameTooltip:Show()
+        end
+    end)
+    row:SetScript("OnLeave", function(self)
+        PaintListRow(self, self.rhSelected, false)
+        if self.tipTitle and GameTooltip then GameTooltip:Hide() end
+    end)
     row:SetScript("OnClick", SelectListed)
     return row
 end
@@ -980,7 +962,175 @@ local function CreateSideTab(parent, entry, onSelect)
     return btn
 end
 
-local function RefreshTalents()
+local function HideMetaWidgets()
+    Shown(opt.metaSpecBar, false)
+    Shown(opt.metaTitle, false)
+    Shown(opt.metaCopyLink, false)
+    Shown(opt.metaOrderBox, false)
+    if opt.treeHost and ns.HighlightBuildTalent then
+        ns.HighlightBuildTalent(opt.treeHost, nil)
+    end
+    if opt.listScroll then
+        opt.listScroll:ClearAllPoints()
+        opt.listScroll:SetPoint("TOPLEFT", 6, -6)
+        opt.listScroll:SetPoint("BOTTOMRIGHT", -28, 6)
+    end
+    if opt.treeHost then
+        opt.treeHost:ClearAllPoints()
+        opt.treeHost:SetPoint("TOPLEFT", 8, -46)
+        opt.treeHost:SetPoint("BOTTOMRIGHT", -8, 36)
+    end
+end
+
+local function ScrollOrderStrip(delta)
+    local viewW = opt.metaOrderScroll and opt.metaOrderScroll:GetWidth() or 740
+    if viewW < 60 then viewW = 740 end
+    local maxScroll = math.max(0, (opt.metaOrderTotalW or 0) - viewW)
+    local offset = math.max(0, math.min(maxScroll, (opt.metaOrderOffset or 0) + (delta or 0)))
+    opt.metaOrderOffset = offset
+    if opt.metaOrderScroll and opt.metaOrderScroll.SetHorizontalScroll then
+        opt.metaOrderScroll:SetHorizontalScroll(offset)
+    end
+    SetButtonEnabled(opt.metaOrderPrev, offset > 0)
+    SetButtonEnabled(opt.metaOrderNext, offset < maxScroll)
+end
+
+local function OrderItemEnter(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(self.stepName or "", 1, 0.82, 0.2)
+    local pts = self.stepPoints or 1
+    GameTooltip:AddLine(string.format("Step #%d  -  %d %s", self.stepNum or 1, pts, pts == 1 and "pt" or "pts"), 1, 1, 1)
+    if self.stepTree and self.stepTier then
+        local loc = self.stepCol and string.format("%s  -  Row %d, Col %d", self.stepTree, self.stepTier, self.stepCol)
+            or string.format("%s  -  Row %d", self.stepTree, self.stepTier)
+        GameTooltip:AddLine(loc, 0.45, 0.88, 1)
+    elseif self.stepTree then
+        GameTooltip:AddLine(self.stepTree, 0.45, 0.88, 1)
+    end
+    GameTooltip:Show()
+    if opt.treeHost and ns.HighlightBuildTalent then
+        ns.HighlightBuildTalent(opt.treeHost, self.stepKey)
+    end
+end
+
+local function OrderItemLeave()
+    GameTooltip:Hide()
+    if opt.treeHost and ns.HighlightBuildTalent then
+        ns.HighlightBuildTalent(opt.treeHost, nil)
+    end
+end
+
+local function RenderMetaOrderStrip(build)
+    local items = opt.metaOrderItems or {}
+    local arrows = opt.metaOrderArrows or {}
+    for i = 1, #items do items[i]:Hide() end
+    for i = 1, #arrows do arrows[i]:Hide() end
+    if opt.treeHost and ns.HighlightBuildTalent then
+        ns.HighlightBuildTalent(opt.treeHost, nil)
+    end
+    local steps = ns.TalentOrderSteps and ns.TalentOrderSteps(build) or {}
+    if #steps == 0 then
+        Shown(opt.metaOrderEmpty, true)
+        opt.metaOrderTotalW = 0
+        opt.metaOrderOffset = 0
+        ScrollOrderStrip(0)
+        return
+    end
+    Shown(opt.metaOrderEmpty, false)
+    local STRIDE, ICON_SZ = 52, 36
+    local hasNativeAtlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("talents-node-square-yellow") ~= nil
+    for i = 1, #steps do
+        local step = steps[i]
+        local item = items[i]
+        if not item then
+            item = CreateFrame("Button", nil, opt.metaOrderChild, "BackdropTemplate")
+            item:SetSize(ICON_SZ, ICON_SZ)
+            if hasNativeAtlas then
+                item.icon = item:CreateTexture(nil, "ARTWORK", nil, 1)
+                item.icon:SetPoint("TOPLEFT", 2, -2)
+                item.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+                item.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                item.frameTex = item:CreateTexture(nil, "OVERLAY", nil, 1)
+                item.frameTex:SetSize(ICON_SZ + 2, ICON_SZ + 2)
+                item.frameTex:SetPoint("CENTER", 0, 0)
+                pcall(item.frameTex.SetAtlas, item.frameTex, "talents-node-square-yellow")
+                local badgeLayer = CreateFrame("Frame", nil, item)
+                badgeLayer:SetAllPoints(item)
+                badgeLayer:SetFrameLevel(item:GetFrameLevel() + 2)
+                item.stepText = badgeLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                item.stepText:SetPoint("TOPLEFT", 3, -3)
+                item.ptsText = badgeLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                item.ptsText:SetPoint("BOTTOMRIGHT", -3, 3)
+            else
+                if item.SetBackdrop then
+                    item:SetBackdrop(FLAT)
+                    item:SetBackdropColor(0.04, 0.04, 0.05, 1)
+                    item:SetBackdropBorderColor(0.8, 0.63, 0.3, 0.9)
+                end
+                item.icon = item:CreateTexture(nil, "ARTWORK", nil, 1)
+                item.icon:SetPoint("TOPLEFT", 2, -2)
+                item.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+                item.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                item.stepBg = item:CreateTexture(nil, "ARTWORK", nil, 2)
+                item.stepBg:SetSize(16, 12)
+                item.stepBg:SetPoint("TOPLEFT", 1, -1)
+                item.stepBg:SetColorTexture(0.06, 0.1, 0.18, 0.92)
+                item.stepText = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                item.stepText:SetPoint("CENTER", item.stepBg, "CENTER", 0, 0)
+                item.ptsBg = item:CreateTexture(nil, "ARTWORK", nil, 2)
+                item.ptsBg:SetSize(18, 12)
+                item.ptsBg:SetPoint("BOTTOMRIGHT", -1, 1)
+                item.ptsBg:SetColorTexture(0, 0, 0, 0.92)
+                item.ptsText = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                item.ptsText:SetPoint("CENTER", item.ptsBg, "CENTER", 0, 0)
+            end
+            if item.stepText.GetFont and item.stepText.SetFont then
+                local f = item.stepText:GetFont()
+                if f then item.stepText:SetFont(f, 9, "OUTLINE") end
+            end
+            item.stepText:SetTextColor(0.95, 0.9, 0.65)
+            if item.ptsText.GetFont and item.ptsText.SetFont then
+                local f = item.ptsText:GetFont()
+                if f then item.ptsText:SetFont(f, 9, "OUTLINE") end
+            end
+            item.ptsText:SetTextColor(1, 0.82, 0.25)
+            item:SetScript("OnEnter", OrderItemEnter)
+            item:SetScript("OnLeave", OrderItemLeave)
+            items[i] = item
+        end
+        item:ClearAllPoints()
+        item:SetPoint("LEFT", (i - 1) * STRIDE + 4, 0)
+        item.icon:SetTexture(step.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        item.stepText:SetText(tostring(step.step))
+        item.ptsText:SetText("x" .. tostring(step.points))
+        item.stepName = step.name
+        item.stepNum = step.step
+        item.stepPoints = step.points
+        item.stepTree = step.tree
+        item.stepTier = step.tier
+        item.stepCol = step.column
+        item.stepKey = step.key
+        item:Show()
+        if i < #steps then
+            local arrow = arrows[i]
+            if not arrow then
+                arrow = opt.metaOrderChild:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                arrow:SetText(">")
+                arrow:SetTextColor(0.85, 0.68, 0.28)
+                arrows[i] = arrow
+            end
+            arrow:ClearAllPoints()
+            arrow:SetPoint("LEFT", (i - 1) * STRIDE + 4 + ICON_SZ + 5, 0)
+            arrow:Show()
+        end
+    end
+    opt.metaOrderTotalW = #steps * STRIDE + 4
+    opt.metaOrderChild:SetSize(math.max(100, opt.metaOrderTotalW), 44)
+    opt.metaOrderOffset = 0
+    ScrollOrderStrip(0)
+end
+
+local function RefreshMetaBuilds()
     opt.counts = {}
     opt.openCard = nil
     opt.entry = nil
@@ -988,9 +1138,174 @@ local function RefreshTalents()
     HideUnused("labels")
     HideUnused("adds")
     HideUnused("rails")
+    HideUnused("knots")
+    RefreshStepControls(false)
+    Shown(opt.name, false)
+    Shown(opt.tag, false)
+    Shown(opt.talentEmpty, false)
+    Shown(opt.stepScroll, false)
+    Shown(opt.newButton, false)
+    Shown(opt.copyButton, false)
+    Shown(opt.deleteButton, false)
+    Shown(opt.exportButton, false)
+    Shown(opt.importButton, false)
+    Shown(opt.defaultButton, false)
+
+    Shown(opt.metaSpecBar, true)
+    Shown(opt.metaTitle, true)
+    Shown(opt.metaCopyLink, true)
+    Shown(opt.metaOrderBox, true)
+    if opt.listScroll then
+        opt.listScroll:ClearAllPoints()
+        opt.listScroll:SetPoint("TOPLEFT", 6, -34)
+        opt.listScroll:SetPoint("BOTTOMRIGHT", -28, 6)
+    end
+    if opt.treeHost then
+        opt.treeHost:ClearAllPoints()
+        opt.treeHost:SetPoint("TOPLEFT", 8, -40)
+        opt.treeHost:SetPoint("BOTTOMRIGHT", -8, 92)
+    end
+    if opt.frame then opt.frame:SetWidth(1180) end
+    if opt.buildsButton then opt.buildsButton:SetText("My Plans") end
+
+    local class = ns.Class()
+    local trees = (class and ns.TREES and ns.TREES[class]) or {}
+    local activeSpec = (ns.ActiveSpec and ns.ActiveSpec()) or (ns.Spec and ns.Spec())
+    if activeSpec == "feral_tank" then activeSpec = "feral" end
+    local specOk = false
+    for i = 1, #trees do
+        if trees[i] == opt.metaSpec then specOk = true end
+    end
+    if not specOk then opt.metaSpec = activeSpec end
+    specOk = false
+    for i = 1, #trees do
+        if trees[i] == opt.metaSpec then specOk = true end
+    end
+    if not specOk then opt.metaSpec = trees[1] end
+    local spec = opt.metaSpec
+
+    opt.metaSpecButtons = opt.metaSpecButtons or {}
+    local btnW = math.floor((248 - math.max(0, #trees - 1) * 4) / math.max(1, #trees))
+    for i = 1, #trees do
+        local key = trees[i]
+        local b = opt.metaSpecButtons[i]
+        if not b then
+            b = Button(opt.metaSpecBar, "", btnW, function(self)
+                opt.metaSpec = self.specKey
+                opt.metaBuild = nil
+                ns.RefreshOptions()
+            end)
+            b:SetHeight(22)
+            opt.metaSpecButtons[i] = b
+        end
+        b:Show()
+        b.specKey = key
+        b.rhSelected = key == spec
+        local sName = (ns.SPEC_NAMES and ns.SPEC_NAMES[key]) or key
+        if #sName > 11 and btnW < 84 then sName = sName:sub(1, 10) .. "." end
+        b:SetText(sName)
+        b:SetWidth(btnW)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", (i - 1) * (btnW + 4), 0)
+        ns.UIPaint(b, b.rhSelected)
+    end
+    for i = #trees + 1, #opt.metaSpecButtons do opt.metaSpecButtons[i]:Hide() end
+
+    local allBuilds = ns.BuildList and ns.BuildList() or {}
+    local shownBuilds = {}
+    local pickedValid = false
+    for i = 1, #allBuilds do
+        local b = allBuilds[i]
+        if b.spec == spec and not (b.title and b.title:find("^RH ")) then
+            shownBuilds[#shownBuilds + 1] = b
+            if b == opt.metaBuild then pickedValid = true end
+        end
+    end
+    if not pickedValid then
+        opt.metaBuild = nil
+        local wantTank = (ns.ActiveSpec and ns.ActiveSpec() == "feral_tank") or (spec and ns.SPEC_ROLE and ns.SPEC_ROLE[spec] == "tank")
+        for i = 1, #shownBuilds do
+            local isTank = shownBuilds[i].kind == "tank"
+            if (wantTank and isTank) or (not wantTank and not isTank) then
+                opt.metaBuild = shownBuilds[i]
+                break
+            end
+        end
+        if not opt.metaBuild then opt.metaBuild = shownBuilds[1] end
+    end
+
+    local y = 0
+    for i = 1, #shownBuilds do
+        local item = shownBuilds[i]
+        local button = opt.listButtons[i]
+        if not button then
+            button = MakeListRow(opt.listChild)
+            opt.listButtons[i] = button
+        end
+        button:Show()
+        button.build = item
+        button.planId = nil
+        button.entryId = nil
+        button.rhSelected = item == opt.metaBuild
+        button.tipTitle = item.title
+        button.tipBody = item.text
+        button.label:SetText(item.title or "Build")
+        button.sub:SetText(item.points or (item.kind == "tank" and "Tank" or "Meta"))
+        button.sub:SetTextColor(item == opt.metaBuild and 1 or 0.62, item == opt.metaBuild and 0.82 or 0.62, item == opt.metaBuild and 0.25 or 0.66)
+        PaintListRow(button, button.rhSelected, false)
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", 0, y)
+        button:SetWidth(236)
+        y = y - 40
+    end
+    for i = #shownBuilds + 1, #opt.listButtons do opt.listButtons[i]:Hide() end
+    opt.listChild:SetSize(236, math.max(40, -y))
+
+    local build = opt.metaBuild
+    opt.useButton:SetWidth(124)
+    opt.useButton:SetText("Copy to plans")
+    SetButtonEnabled(opt.useButton, build ~= nil)
+    SetButtonEnabled(opt.metaCopyLink, build ~= nil and build.url ~= nil)
+    if build then
+        opt.metaTitle:SetText((build.title or "Build") .. (build.points and ("  (" .. build.points .. ")") or ""))
+        if opt.treeHost and ns.RenderBuildTrees then
+            opt.treeHost:Show()
+            local note = ns.RenderBuildTrees(opt.treeHost, build) or ""
+            opt.hint:SetText(note)
+        elseif opt.treeHost then
+            opt.treeHost:Hide()
+            opt.hint:SetText("")
+        end
+        RenderMetaOrderStrip(build)
+    else
+        opt.metaTitle:SetText("No builds for this spec")
+        if opt.treeHost then opt.treeHost:Hide() end
+        RenderMetaOrderStrip(nil)
+        opt.hint:SetText("No meta builds found for this specialization.")
+    end
+end
+
+local function RefreshTalents()
+    if TALENT_VIEW == "meta" then
+        RefreshMetaBuilds()
+        return
+    end
+    HideMetaWidgets()
+    Shown(opt.newButton, true)
+    Shown(opt.copyButton, true)
+    if opt.buildsButton then opt.buildsButton:SetText("Meta Builds") end
+    opt.counts = {}
+    opt.openCard = nil
+    opt.entry = nil
+    HideUnused("cards")
+    HideUnused("labels")
+    HideUnused("adds")
+    HideUnused("rails")
+    HideUnused("knots")
     RefreshStepControls(false)
     opt.newButton:SetText("New")
     opt.copyButton:SetText("From me")
+    opt.useButton:SetWidth(104)
     opt.useButton:SetText("Apply")
     Shown(opt.exportButton, true)
     Shown(opt.importButton, true)
@@ -1020,6 +1335,9 @@ local function RefreshTalents()
             opt.listButtons[i] = button
         end
         button:Show()
+        button.build = nil
+        button.tipTitle = nil
+        button.tipBody = nil
         button.planId = item.id
         button.entryId = nil
         button.rhSelected = item.id == opt.talentId
@@ -1102,16 +1420,16 @@ local function PaintTabs()
 end
 
 local function RefreshQuickHeader()
-    if not opt.quickRot then return end
-    local class = ns.Class and ns.Class()
-    local rotKey = ns.ActiveRotation and ns.ActiveRotation()
-    local rotName = (rotKey and ns.SPEC_NAMES and ns.SPEC_NAMES[rotKey]) or rotKey or "Rotation"
-    local rotText = "Rot: " .. rotName
-    opt.quickRot:SetText(rotText)
-    opt.quickRot:SetWidth(math.max(126, math.min(200, (#rotText * 7) + 26)))
+    if not opt.specBadge then return end
+    local specKey = (ns.ActiveSpec and ns.ActiveSpec()) or (ns.Spec and ns.Spec()) or ""
+    local specName = (ns.SPEC_NAMES and ns.SPEC_NAMES[specKey]) or (specKey ~= "" and specKey) or "Spec"
+    local slotKey = (ns.ActiveSpecSlot and ns.ActiveSpecSlot()) or specKey
+    local slotLabel = (ns.SpecSlotLabel and ns.SpecSlotLabel(slotKey)) or specName
+    local rotName = ns.ActiveRotationLabel and ns.ActiveRotationLabel() or specName
+    opt.specBadge:SetText("|cffffd140" .. slotLabel .. ":|r " .. rotName)
 
     if opt.chromeWin and opt.chromeWin.SetPortrait then
-        local portrait = (ns.OfficialSpecIcon and rotKey and ns.OfficialSpecIcon(rotKey))
+        local portrait = (ns.OfficialSpecIcon and specKey ~= "" and ns.OfficialSpecIcon(specKey))
             or "Interface\\Icons\\Spell_Holy_SealOfMight"
         opt.chromeWin:SetPortrait(portrait)
     end
@@ -1119,35 +1437,6 @@ local function RefreshQuickHeader()
     local aoeMode = ns.char and ns.char.aoe or "auto"
     local aoeLabel = aoeMode == "on" and "AoE: yes" or (aoeMode == "off" and "AoE: no" or "AoE: auto")
     opt.quickAoe:SetText(aoeLabel)
-
-    local prev = opt.quickRot
-    opt.quickAoe:ClearAllPoints()
-    opt.quickAoe:SetPoint("LEFT", prev, "RIGHT", 6, 0)
-    prev = opt.quickAoe
-
-    if HYBRID_CLASS[class] then
-        local role = (ns.char and ns.char.role) or "auto"
-        opt.quickRole:SetText("Role: " .. role)
-        opt.quickRole:ClearAllPoints()
-        opt.quickRole:SetPoint("LEFT", prev, "RIGHT", 6, 0)
-        opt.quickRole:Show()
-        prev = opt.quickRole
-    else
-        opt.quickRole:Hide()
-    end
-
-    local varVal, varLabel
-    if ns.Variant then varVal, varLabel = ns.Variant() end
-    if varVal then
-        local text = "Style: " .. (varLabel or varVal)
-        opt.quickVariant:SetText(text)
-        opt.quickVariant:SetWidth(math.max(106, math.min(176, (#text * 7) + 24)))
-        opt.quickVariant:ClearAllPoints()
-        opt.quickVariant:SetPoint("LEFT", prev, "RIGHT", 6, 0)
-        opt.quickVariant:Show()
-    else
-        opt.quickVariant:Hide()
-    end
 
     if opt.buildsButton then
         Shown(opt.buildsButton, KIND == "talents")
@@ -1166,7 +1455,10 @@ function ns.RefreshOptions()
     Shown(opt.copyButton, not isPanelTab)
     Shown(opt.hudHost, KIND == "hud")
     Shown(opt.settingsHost, KIND == "settings")
-    if opt.talentEmpty and KIND ~= "talents" then opt.talentEmpty:Hide() end
+    if KIND ~= "talents" then
+        HideMetaWidgets()
+        if opt.talentEmpty then opt.talentEmpty:Hide() end
+    end
     if isPanelTab then
         Shown(opt.deleteButton, false)
         Shown(opt.exportButton, false)
@@ -1199,9 +1491,20 @@ function ns.RefreshOptions()
     local entries, entry = CurrentEntry()
     opt.entry = entry
     if entry then opt.pickedId = entry.id end
+    local curSpec = (ns.ActiveSpec and ns.ActiveSpec()) or (ns.Spec and ns.Spec()) or ""
+    local curSpecName = (ns.SPEC_NAMES and ns.SPEC_NAMES[curSpec]) or (curSpec ~= "" and curSpec) or "Spec"
+    local groupLabel = (ns.SpecGroupLabel and ns.SpecGroupLabel()) or "Primary"
+    local slotKey = (ns.ActiveSpecSlot and ns.ActiveSpecSlot()) or curSpec
+    local slotLabel = (ns.SpecSlotLabel and ns.SpecSlotLabel(slotKey)) or curSpecName
     local active = ns.SelectedId(KIND)
     local isActiveEntry = entry and entry.id == active
-    opt.useButton:SetText(isActiveEntry and "In use" or "Use this")
+    if KIND == "rotation" then
+        opt.useButton:SetWidth(156)
+        opt.useButton:SetText(isActiveEntry and ("Active (" .. groupLabel .. ")") or ("Use for " .. groupLabel))
+    else
+        opt.useButton:SetWidth(104)
+        opt.useButton:SetText(isActiveEntry and "In use" or "Use this")
+    end
     SetButtonEnabled(opt.useButton, entry ~= nil and not isActiveEntry)
     local y = 0
     for i = 1, #entries do
@@ -1212,20 +1515,33 @@ function ns.RefreshOptions()
             opt.listButtons[i] = button
         end
         button:Show()
+        button.build = nil
+        button.tipTitle = nil
+        button.tipBody = nil
         button.planId = nil
         button.entryId = item.id
         button.rhSelected = item.id == opt.pickedId
         button.label:SetText(item.name or "Rotation")
         local inUse = item.id == active
         if inUse then
-            button.sub:SetText("In use")
+            button.sub:SetText(KIND == "rotation" and ("Active · " .. slotLabel) or "In use")
             button.sub:SetTextColor(1, 0.82, 0.25)
-        elseif item.builtin then
-            button.sub:SetText("Built in")
-            button.sub:SetTextColor(0.62, 0.62, 0.66)
         else
-            button.sub:SetText("Custom")
-            button.sub:SetTextColor(0.45, 0.85, 1)
+            local assigned = KIND == "rotation" and ns.AssignedSpecsFor and ns.AssignedSpecsFor(item.id)
+            if assigned and #assigned > 0 then
+                local names = {}
+                for n = 1, #assigned do
+                    names[n] = (ns.SpecSlotLabel and ns.SpecSlotLabel(assigned[n])) or assigned[n]
+                end
+                button.sub:SetText("Assigned · " .. table.concat(names, ", "))
+                button.sub:SetTextColor(0.95, 0.72, 0.35)
+            elseif item.builtin then
+                button.sub:SetText("Built in")
+                button.sub:SetTextColor(0.62, 0.62, 0.66)
+            else
+                button.sub:SetText("Custom")
+                button.sub:SetTextColor(0.45, 0.85, 1)
+            end
         end
         PaintListRow(button, button.rhSelected, false)
         button:ClearAllPoints()
@@ -1312,16 +1628,11 @@ function ns.BuildOptions()
         prevTab = tab
     end
 
-    opt.quickRot = NativeButton(frame, "Rot: Spec", 136, 22, function()
-        if ns.CycleRotation then ns.CycleRotation() end
-        if ns.Tick then ns.Tick(true) end
-        ns.RefreshOptions()
-    end)
-    opt.quickRot:SetPoint("TOPLEFT", 64, -31)
-    opt.quickRot:SetFrameLevel(math.max((frame:GetFrameLevel() or 1) + 4, 20))
-    if ns.SetTooltip then
-        ns.SetTooltip(opt.quickRot, "Active Rotation", "Click to cycle the active spec rotation.")
-    end
+    local headerLevel = math.max((frame:GetFrameLevel() or 1) + 4, 20)
+    opt.specBadge = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    opt.specBadge:SetPoint("TOPLEFT", 64, -35)
+    opt.specBadge:SetJustifyH("LEFT")
+    opt.specBadge:SetText("Spec")
 
     opt.quickAoe = NativeButton(frame, "AoE: auto", 86, 22, function()
         if ns.char.aoe == "auto" then ns.char.aoe = "on"
@@ -1330,40 +1641,31 @@ function ns.BuildOptions()
         if ns.Tick then ns.Tick(true) end
         ns.RefreshOptions()
     end)
-    opt.quickAoe:SetFrameLevel(opt.quickRot:GetFrameLevel())
+    opt.quickAoe:SetPoint("LEFT", opt.specBadge, "RIGHT", 12, 0)
+    opt.quickAoe:SetFrameLevel(headerLevel)
     if ns.SetTooltip then
         ns.SetTooltip(opt.quickAoe, "AoE Mode", "Click to cycle: Auto (nameplates), Yes (always AoE), No (single target).")
     end
 
-    opt.quickRole = NativeButton(frame, "Role: auto", 92, 22, function()
-        local order = { nil, "dps", "tank", "healer" }
-        local nextRole = "dps"
-        for i = 1, #order do
-            if ns.char.role == order[i] then
-                nextRole = order[i + 1]
-                break
-            end
-        end
-        ns.char.role = nextRole
-        if ns.Tick then ns.Tick(true) end
-        ns.RefreshOptions()
-    end)
-    opt.quickRole:SetFrameLevel(opt.quickRot:GetFrameLevel())
-    if ns.SetTooltip then
-        ns.SetTooltip(opt.quickRole, "Hybrid Role", "Click to override Tank, Healer, DPS, or keep Auto detection.")
-    end
-
-    opt.quickVariant = NativeButton(frame, "Style", 112, 22, function()
-        if ns.CycleVariant then ns.CycleVariant() end
-        if ns.Tick then ns.Tick(true) end
-        ns.RefreshOptions()
-    end)
-    opt.quickVariant:SetFrameLevel(opt.quickRot:GetFrameLevel())
-    if ns.SetTooltip then
-        ns.SetTooltip(opt.quickVariant, "Rotation Style", "Click to switch between built-in playstyle variants for this spec.")
-    end
-
     opt.useButton = NativeButton(frame, "Use this", 104, 22, function()
+        if KIND == "talents" and TALENT_VIEW == "meta" then
+            local build = opt.metaBuild
+            if not build or not ns.CopyBuildToTalentPlan then return end
+            local plan, reason = ns.CopyBuildToTalentPlan(build)
+            if not plan then
+                ns.Print(reason or "Could not copy this build.")
+                return
+            end
+            local points = ns.TalentPlanPoints and ns.TalentPlanPoints(plan) or 0
+            ns.Print("Copied " .. (plan.name or "the build") .. " into your talent plans (" .. points .. " points).")
+            if plan.skipped and plan.skipped > 0 then
+                ns.Print(plan.skipped .. " points did not match this client's talents and were left out.")
+            end
+            TALENT_VIEW = "plans"
+            opt.talentId = plan.id
+            ns.RefreshOptions()
+            return
+        end
         if KIND == "talents" then
             local plan = ns.FindTalentPlan(opt.talentId)
             if not plan then
@@ -1380,13 +1682,14 @@ function ns.BuildOptions()
         ns.RefreshOptions()
     end)
     opt.useButton:SetPoint("TOPRIGHT", -14, -31)
-    opt.useButton:SetFrameLevel(opt.quickRot:GetFrameLevel())
+    opt.useButton:SetFrameLevel(headerLevel)
 
     opt.buildsButton = NativeButton(frame, "Meta Builds", 104, 22, function()
-        if ns.ToggleBuilds then ns.ToggleBuilds() end
+        TALENT_VIEW = (TALENT_VIEW == "meta") and "plans" or "meta"
+        ns.RefreshOptions()
     end)
     opt.buildsButton:SetPoint("RIGHT", opt.useButton, "LEFT", -6, 0)
-    opt.buildsButton:SetFrameLevel(opt.quickRot:GetFrameLevel())
+    opt.buildsButton:SetFrameLevel(headerLevel)
     opt.buildsButton:Hide()
 
     local left = CreateFrame("Frame", nil, frame, "BackdropTemplate")
@@ -1395,9 +1698,16 @@ function ns.BuildOptions()
     left:SetWidth(260)
     opt.left = left
     ApplyInset(left)
+    local metaSpecBar = CreateFrame("Frame", nil, left)
+    metaSpecBar:SetPoint("TOPLEFT", 6, -6)
+    metaSpecBar:SetPoint("TOPRIGHT", -6, -6)
+    metaSpecBar:SetHeight(24)
+    metaSpecBar:Hide()
+    opt.metaSpecBar = metaSpecBar
     local listScroll, listChild = Scroll(left)
     listScroll:SetPoint("TOPLEFT", 6, -6)
     listScroll:SetPoint("BOTTOMRIGHT", -28, 6)
+    opt.listScroll = listScroll
     opt.listChild = listChild
     opt.listButtons = {}
 
@@ -1443,6 +1753,61 @@ function ns.BuildOptions()
     opt.treeHost:SetPoint("BOTTOMRIGHT", -8, 36)
     opt.treeHost:Hide()
 
+    local metaTitle = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    metaTitle:SetPoint("TOPLEFT", 14, -12)
+    metaTitle:SetPoint("RIGHT", right, "RIGHT", -120, 0)
+    metaTitle:SetJustifyH("LEFT")
+    metaTitle:SetTextColor(1, 0.82, 0.25)
+    metaTitle:Hide()
+    opt.metaTitle = metaTitle
+
+    local metaCopyLink = NativeButton(right, "Copy link", 96, 22, function()
+        local b = opt.metaBuild
+        if b and ns.ShowUrl then ns.ShowUrl(b.title, b.url) end
+    end)
+    metaCopyLink:SetPoint("TOPRIGHT", -14, -10)
+    metaCopyLink:Hide()
+    opt.metaCopyLink = metaCopyLink
+
+    local orderBox = CreateFrame("Frame", nil, right, "BackdropTemplate")
+    orderBox:SetPoint("BOTTOMLEFT", 8, 30)
+    orderBox:SetPoint("BOTTOMRIGHT", -8, 30)
+    orderBox:SetHeight(56)
+    ApplyInset(orderBox)
+    local orderLabel = orderBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    orderLabel:SetPoint("LEFT", 10, 0)
+    orderLabel:SetTextColor(1, 0.82, 0.25)
+    orderLabel:SetText("Order:")
+    local orderPrev = NativeButton(orderBox, "<", 22, 32, function() ScrollOrderStrip(-162) end)
+    orderPrev:SetPoint("LEFT", 58, 0)
+    local orderNext = NativeButton(orderBox, ">", 22, 32, function() ScrollOrderStrip(162) end)
+    orderNext:SetPoint("RIGHT", -8, 0)
+    local orderScroll = CreateFrame("ScrollFrame", nil, orderBox)
+    orderScroll:SetPoint("TOPLEFT", 84, -6)
+    orderScroll:SetPoint("BOTTOMRIGHT", -34, 6)
+    local orderChild = CreateFrame("Frame", nil, orderScroll)
+    orderChild:SetSize(200, 44)
+    orderScroll:SetScrollChild(orderChild)
+    orderScroll:EnableMouseWheel(true)
+    orderScroll:SetScript("OnMouseWheel", function(_, delta)
+        ScrollOrderStrip(delta > 0 and -108 or 108)
+    end)
+    local orderEmpty = orderBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    orderEmpty:SetPoint("CENTER", orderScroll, "CENTER", 0, 0)
+    orderEmpty:SetText("This guide does not publish a point-by-point order.")
+    orderEmpty:Hide()
+    orderBox:Hide()
+    opt.metaOrderBox = orderBox
+    opt.metaOrderScroll = orderScroll
+    opt.metaOrderChild = orderChild
+    opt.metaOrderPrev = orderPrev
+    opt.metaOrderNext = orderNext
+    opt.metaOrderEmpty = orderEmpty
+    opt.metaOrderItems = {}
+    opt.metaOrderArrows = {}
+    opt.metaOrderOffset = 0
+    opt.metaOrderTotalW = 0
+
     local empty = CreateFrame("Frame", nil, right, "BackdropTemplate")
     empty:SetSize(440, 152)
     empty:SetPoint("CENTER", right, "CENTER", 0, 12)
@@ -1468,7 +1833,8 @@ function ns.BuildOptions()
     end)
     emptyNew:SetPoint("BOTTOMRIGHT", empty, "BOTTOM", -6, 22)
     local emptyMeta = NativeButton(empty, "Browse Meta Builds", 155, 24, function()
-        if ns.ToggleBuilds then ns.ToggleBuilds() end
+        TALENT_VIEW = "meta"
+        ns.RefreshOptions()
     end)
     emptyMeta:SetPoint("BOTTOMLEFT", empty, "BOTTOM", 6, 22)
     empty:Hide()
@@ -1819,8 +2185,26 @@ end
 function ns.ShowTalentPlan(id)
     ns.BuildOptions()
     KIND = "talents"
+    TALENT_VIEW = "plans"
     if id then opt.talentId = id end
     ns.ShowOptions()
+end
+
+function ns.ShowMetaBuilds()
+    ns.BuildOptions()
+    KIND = "talents"
+    TALENT_VIEW = "meta"
+    opt.metaSpec = nil
+    opt.metaBuild = nil
+    ns.ShowOptions()
+end
+
+function ns.ToggleMetaBuilds()
+    if opt.frame and opt.frame:IsShown() and KIND == "talents" and TALENT_VIEW == "meta" then
+        opt.frame:Hide()
+    else
+        ns.ShowMetaBuilds()
+    end
 end
 
 function ns.ShowOptions()

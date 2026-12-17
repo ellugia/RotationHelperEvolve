@@ -2,6 +2,18 @@
 
 Todos los cambios notables de **RotationHelperEvolve** se documentan en este archivo.
 
+## [1.9.9-evolve.4] - 2026-12-17
+
+### Asignación por spec y Dual Spec (`Game/Spec.lua`, `Engine/Custom.lua`, `Core/Core.lua`, `Options/Options.lua`)
+- Rotación asignada de forma independiente por grupo de talentos (`Primary` / `Secondary`) y rama (`1:spec` / `2:spec` en `bySpec`), cambiando automáticamente al alternar de grupo incluso si ambos comparten la misma rama (ej. PvE vs PvP).
+- Migración automática de asignaciones previas y escucha de `ACTIVE_PLAYER_SPECIALIZATION_CHANGED` y `PLAYER_SPECIALIZATION_CHANGED`.
+- Eliminados el selector manual de `Style` / variantes y las 28 rotaciones duplicadas `RH ...` en `Data/Rotations.lua` y `Data/SpellData.lua`; cabecera y lista en `Options/Options.lua` muestran `Primary (<Spec>)` / `Secondary (<Spec>)` y el botón `Use for Primary` / `Use for Secondary`.
+
+### Ventana unificada de Talentos y Meta Builds (`Talents/Trees.lua`, `Options/Options.lua`, `UI/UI.lua`)
+- `Meta Builds` integrado dentro de la misma ventana (`Talents & Builds`), eliminando el popup separado.
+- Lectura nativa de árboles de talentos en WoW Forever (`C_SpecializationInfo` + `C_Traits`): filtrado de nodos ocultos (`isVisible == false`) y fuera de lienzo, separación de 3 ramas por huecos, rejilla global de filas y flechas de prerequisito desde `visibleEdges`.
+- Eliminación de imágenes de fondo (`specArt` / `SetTreeArt`), escalado dinámico de iconos para aprovechar todo el espacio disponible, bordes octogonales nativos (`talents-node-square-*`) con rangos verdes/amarillos sin ceros, y tira horizontal compacta `Order:` (`56px`) con scroll, tooltip de rama/fila/columna y resaltado en el árbol.
+
 ## [1.9.9-evolve.3] - 2026-12-16
 
 ### Filtrado de casteos no cortables (`SpellBook.lua`, `Engine.lua`, `Custom.lua`, `BarsUI.lua`, `Glow.lua`)

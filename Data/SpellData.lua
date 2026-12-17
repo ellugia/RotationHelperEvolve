@@ -325,41 +325,6 @@ ns.SPEC_NAMES = {
     affliction = "Affliction", demonology = "Demonology", destruction = "Destruction",
     balance = "Balance", feral = "Feral", feral_tank = "Feral (tank)",
     leveling = "Leveling",
-    rh_arms = "RH Deep Slam", rh_fury = "RH Fury Flurry", rh_war_prot = "RH Iron Bastion",
-    rh_pal_holy = "RH Light Vigil", rh_pal_prot = "RH Shieldsworn", rh_ret = "RH Unsealed 2H",
-    rh_bm = "RH Twin Hawks", rh_mm = "RH Lone Sniper", rh_surv = "RH Strider Fang",
-    rh_assa = "RH Venom Blade", rh_combat = "RH Cold Blade", rh_sub = "RH Death Mark",
-    rh_disc = "RH Aegis Hope", rh_pri_holy = "RH Holy Mend", rh_shadow = "RH Dark Plague",
-    rh_ele = "RH Storm Fury", rh_enh = "RH DW Maelstrom", rh_sha_resto = "RH Tidal Mend",
-    rh_arcane = "RH Arcane Blast", rh_fire = "RH Ignite Heat", rh_frost = "RH Frost Chill",
-    rh_affli = "RH Wrack Ruin", rh_demo = "RH Demonic Pact", rh_destro = "RH Chaos Fire",
-    rh_balance = "RH Eclipse Star", rh_feral = "RH Feral Shift",
-    rh_feral_tank = "RH Primal Bear", rh_dru_resto = "RH Wild Bloom",
-}
-
-ns.RH_BASE_SPEC = {
-    rh_arms = "arms", rh_fury = "fury", rh_war_prot = "protection",
-    rh_pal_holy = "holy", rh_pal_prot = "protection", rh_ret = "retribution",
-    rh_bm = "beastmastery", rh_mm = "marksmanship", rh_surv = "survival",
-    rh_assa = "assassination", rh_combat = "combat", rh_sub = "subtlety",
-    rh_disc = "discipline", rh_pri_holy = "holy", rh_shadow = "shadow",
-    rh_ele = "elemental", rh_enh = "enhancement", rh_sha_resto = "restoration",
-    rh_arcane = "arcane", rh_fire = "fire", rh_frost = "frost",
-    rh_affli = "affliction", rh_demo = "demonology", rh_destro = "destruction",
-    rh_balance = "balance", rh_feral = "feral", rh_feral_tank = "feral_tank",
-    rh_dru_resto = "restoration",
-}
-
-ns.RH_CLASS_ROTATIONS = {
-    WARRIOR = { "rh_arms", "rh_fury", "rh_war_prot" },
-    PALADIN = { "rh_pal_holy", "rh_pal_prot", "rh_ret" },
-    HUNTER = { "rh_bm", "rh_mm", "rh_surv" },
-    ROGUE = { "rh_assa", "rh_combat", "rh_sub" },
-    PRIEST = { "rh_disc", "rh_pri_holy", "rh_shadow" },
-    SHAMAN = { "rh_ele", "rh_enh", "rh_sha_resto" },
-    MAGE = { "rh_arcane", "rh_fire", "rh_frost" },
-    WARLOCK = { "rh_affli", "rh_demo", "rh_destro" },
-    DRUID = { "rh_balance", "rh_feral", "rh_feral_tank", "rh_dru_resto" },
 }
 
 ns.CLASS_NAMES = {

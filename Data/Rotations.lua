@@ -72,69 +72,20 @@ ns.ROTATIONS = {
             { spell = "Heroic Strike", mode = "st", minRage = 30, offGcd = true },
             { spell = "Cleave", mode = "aoe", minRage = 30, offGcd = true },
         }),
-        rh_arms = R({
-            { spell = "Battle Stance", mode = "st", notForm = "battle" },
-            { spell = "Battle Stance", mode = "aoe", notForm = "battle", unlessReady = "Whirlwind" },
-            { spell = "Berserker Stance", mode = "aoe", notForm = "berserker", ifReady = "Whirlwind" },
-            { spell = "Battle Shout", missingBuff = true, hold = 110 },
-            { spell = "Bloodrage", maxRage = 60, offGcd = true },
-            { spell = "Sweeping Strikes", minEnemies = 2 },
-            { spell = "Whirlwind", mode = "aoe" },
-            { spell = "Thunder Clap", mode = "aoe", debuff = "Thunder Clap", refresh = 15 },
-            { spell = "Execute", mode = "st", hpBelow = 20 },
-            { spell = "Mortal Strike" },
-            { spell = "Overpower" },
-            { spell = "Slam" },
-            { spell = "Spearing Strike" },
-            { spell = "Rend", mode = "st", hpAbove = 30, debuff = "Rend", refresh = 3 },
-            { spell = "Cleave", minEnemies = 2, minRage = 45, offGcd = true },
-            { spell = "Heroic Strike", mode = "st", minRage = 55, offGcd = true },
-        }),
-        rh_fury = R({
-            { spell = "Berserker Stance", notForm = "berserker" },
-            { spell = "Battle Shout", missingBuff = true, hold = 110 },
-            { spell = "Bloodrage", maxRage = 60, offGcd = true },
-            { spell = "Death Wish", mode = "st" },
-            { spell = "Reckless Swings", maxRage = 65, minHealth = 45 },
-            { spell = "Whirlwind", mode = "aoe" },
-            { spell = "Execute", mode = "st", hpBelow = 20 },
-            { spell = "Bloodthirst" },
-            { spell = "Whirlwind", mode = "st" },
-            { spell = "Cleave", minEnemies = 2, minRage = 45, offGcd = true },
-            { spell = "Heroic Strike", mode = "st", minRage = 50, offGcd = true },
-        }),
-        rh_war_prot = R({
-            { spell = "Defensive Stance", notForm = "defensive" },
-            { spell = "Battle Shout", missingBuff = true, hold = 110 },
-            { spell = "Bloodrage", maxRage = 55, offGcd = true },
-            { spell = "Shield Block", missingBuff = true, defensive = "hit", offGcd = true },
-            { spell = "Thunder Clap", mode = "aoe" },
-            { spell = "Demoralizing Shout", mode = "aoe", debuff = "Demoralizing Shout", refresh = 5 },
-            { spell = "Shield Slam" },
-            { spell = "Revenge" },
-            { spell = "Sunder Armor", mode = "st", upTo = 2 },
-            { spell = "Thunder Clap", mode = "st", debuff = "Thunder Clap", refresh = 4 },
-            { spell = "Demoralizing Shout", mode = "st", debuff = "Demoralizing Shout", refresh = 5 },
-            { spell = "Sunder Armor", mode = "st", upTo = 5 },
-            { spell = "Sunder Armor", mode = "st", debuff = "Sunder Armor", refresh = 6 },
-            { spell = "Cleave", minEnemies = 2, minRage = 40, offGcd = true },
-            { spell = "Heroic Strike", mode = "st", minRage = 42, offGcd = true },
-        }),
     },
     PALADIN = {
         retribution = R({
             -- Crusader only long enough to land its judgement, then Command stays up.
-            { spell = "Seal of the Crusader", variant = "unsealed", hpAbove = 20, missingDebuff = "Judgement of the Crusader", missingBuff = true },
-            { spell = "Judgement", variant = "unsealed", hpAbove = 20, missingDebuff = "Judgement of the Crusader", needBuff = "Seal of the Crusader" },
-            { spell = "Seal of Righteousness", variant = "unsealed", minAuraStacks = { "Unsealed Wrath", 2 }, missingBuff = true },
-            { spell = "Seal of Command", variant = "unsealed", missingBuff = true, hold = 27, refresh = 3, afterDebuff = "Judgement of the Crusader", afterDebuffKnows = "Seal of the Crusader", unlessAura = { "Unsealed Wrath", 2, "Seal of Righteousness" } },
-            { spell = "Seal of Righteousness", variant = "shockadin", missingBuff = true, hold = 27, refresh = 3 },
+            { spell = "Seal of the Crusader", missing = "Holy Shock", hpAbove = 20, missingDebuff = "Judgement of the Crusader", missingBuff = true },
+            { spell = "Judgement", missing = "Holy Shock", hpAbove = 20, missingDebuff = "Judgement of the Crusader", needBuff = "Seal of the Crusader" },
+            { spell = "Seal of Righteousness", missing = "Holy Shock", minAuraStacks = { "Unsealed Wrath", 2 }, missingBuff = true },
+            { spell = "Seal of Command", missing = "Holy Shock", missingBuff = true, hold = 27, refresh = 3, afterDebuff = "Judgement of the Crusader", afterDebuffKnows = "Seal of the Crusader", unlessAura = { "Unsealed Wrath", 2, "Seal of Righteousness" } },
+            { spell = "Seal of Righteousness", knows = "Holy Shock", missingBuff = true, hold = 27, refresh = 3 },
             { spell = "Judgement" },
-            { spell = "Consecration", variant = "unsealed" },
-            { spell = "Consecration", variant = "shockadin" },
+            { spell = "Consecration" },
             { spell = "Hammer of Wrath", hpBelow = 20 },
-            { spell = "Divine Favor", variant = "shockadin", missingBuff = true },
-            { spell = "Holy Shock", variant = "shockadin" },
+            { spell = "Divine Favor", knows = "Holy Shock", missingBuff = true },
+            { spell = "Holy Shock", knows = "Holy Shock" },
             { spell = "Exorcism", creature = { "undead", "demon" } },
             { spell = "Holy Strike" },
         }),
@@ -161,37 +112,6 @@ ns.ROTATIONS = {
             { spell = "Consecration", harm = true, mode = "aoe" },
             { spell = "Exorcism", harm = true, creature = { "undead", "demon" } },
             { spell = "Holy Strike", harm = true },
-        }),
-        rh_pal_holy = R({
-            { spell = "Oath of Light", friend = true, missingBuff = true, buffUnit = "friend", hold = 3000 },
-            { spell = "Light's Vigil", friend = true, mode = "aoe", hpBelow = 80 },
-            { spell = "Holy Shock", friend = true, mode = "aoe", hpBelow = 70 },
-            { spell = "Divine Favor", friend = true, hpBelow = 55, missingBuff = true },
-            { spell = "Holy Shock", friend = true, hpBelow = 72 },
-            { spell = "Holy Light", friend = true, hpBelow = 55 },
-            { spell = "Flash of Light", friend = true, hpBelow = 93 },
-            { spell = "Consecration", harm = true, mode = "aoe" },
-            { spell = "Holy Strike", harm = true },
-            { spell = "Judgement", harm = true },
-        }),
-        rh_pal_prot = R({
-            { spell = "Righteous Fury", missingBuff = true },
-            { spell = "Seal of Fury", missingBuff = true, hold = 25, refresh = 3 },
-            { spell = "Holy Shield", missingBuff = true, defensive = "hit" },
-            { spell = "Consecration", mode = "aoe" },
-            { spell = "Holy Strike" },
-            { spell = "Swift Judgement" },
-            { spell = "Judgement" },
-            { spell = "Consecration", mode = "st", minMana = 45 },
-            { spell = "Hammer of Wrath", hpBelow = 20 },
-        }),
-        rh_ret = R({
-            { spell = "Seal of Command", missingBuff = true, hold = 25, refresh = 3 },
-            { spell = "Consecration", mode = "aoe" },
-            { spell = "Hammer of Wrath", hpBelow = 20 },
-            { spell = "Holy Strike" },
-            { spell = "Judgement" },
-            { spell = "Consecration", mode = "st", minMana = 30 },
         }),
     },
     HUNTER = {
@@ -221,52 +141,18 @@ ns.ROTATIONS = {
         }),
         survival = R({
             { spell = "Hunter's Mark", debuff = "Hunter's Mark", refresh = 0 },
-            { spell = "Raptor Strike", variant = "melee" },
-            { spell = "Mongoose Bite", variant = "melee" },
-            { spell = "Strider Kick", variant = "melee" },
-            { spell = "Immolation Trap", variant = "melee" },
-            { spell = "Summon Hawk", variant = "melee", missingBuff = true },
-            { spell = "Serpent Sting", variant = "ranged", mode = "st", debuff = "Serpent Sting", refresh = 0 },
+            { spell = "Raptor Strike", knows = "Strider Kick" },
+            { spell = "Mongoose Bite", knows = "Strider Kick" },
+            { spell = "Strider Kick", knows = "Strider Kick" },
+            { spell = "Immolation Trap", knows = "Strider Kick" },
+            { spell = "Summon Hawk", knows = "Strider Kick", missingBuff = true },
+            { spell = "Serpent Sting", missing = "Strider Kick", mode = "st", debuff = "Serpent Sting", refresh = 0 },
             { spell = "Rapid Fire" },
-            { spell = "Multi-Shot", variant = "ranged", belowLevel = 50 },
+            { spell = "Multi-Shot", missing = "Strider Kick", belowLevel = 50 },
             { spell = "Multi-Shot", mode = "aoe" },
-            { spell = "Aimed Shot", variant = "ranged" },
-            { spell = "Arcane Shot", variant = "ranged" },
+            { spell = "Aimed Shot", missing = "Strider Kick" },
+            { spell = "Arcane Shot", missing = "Strider Kick" },
             { spell = "Explosive Trap", mode = "aoe" },
-            { spell = "Volley", mode = "aoe" },
-        }),
-        rh_bm = R({
-            { spell = "Hunter's Mark", mode = "st", missingDebuff = "Hunter's Mark" },
-            { spell = "Bestial Wrath" },
-            { spell = "Rapid Fire" },
-            { spell = "Explosive Trap", mode = "aoe" },
-            { spell = "Multi-Shot", minEnemies = 2 },
-            { spell = "Summon Hawk", mode = "st" },
-            { spell = "Aimed Shot", mode = "st" },
-            { spell = "Serpent Sting", mode = "st", hpAbove = 20, debuff = "Serpent Sting", refresh = 2 },
-            { spell = "Summon Hawk", mode = "aoe" },
-            { spell = "Arcane Shot", mode = "st" },
-            { spell = "Volley", mode = "aoe" },
-        }),
-        rh_mm = R({
-            { spell = "Hunter's Mark", mode = "st", missingDebuff = "Hunter's Mark" },
-            { spell = "Rapid Fire" },
-            { spell = "Explosive Trap", mode = "aoe" },
-            { spell = "Multi-Shot", minEnemies = 2 },
-            { spell = "Sniper Shot", mode = "st" },
-            { spell = "Aimed Shot", mode = "st" },
-            { spell = "Serpent Sting", mode = "st", hpAbove = 20, debuff = "Serpent Sting", refresh = 2 },
-            { spell = "Arcane Shot" },
-            { spell = "Volley", mode = "aoe" },
-        }),
-        rh_surv = R({
-            { spell = "Hunter's Mark", mode = "st", missingDebuff = "Hunter's Mark" },
-            { spell = "Explosive Trap" },
-            { spell = "Mongoose Bite" },
-            { spell = "Strider Kick" },
-            { spell = "Lacerate", mode = "st", hpAbove = 20, debuff = "Lacerate", refresh = 3 },
-            { spell = "Serpent Sting", mode = "st", hpAbove = 20, debuff = "Serpent Sting", refresh = 2 },
-            { spell = "Raptor Strike" },
             { spell = "Volley", mode = "aoe" },
         }),
     },
@@ -299,35 +185,6 @@ ns.ROTATIONS = {
             { spell = "Backstab" },
             { spell = "Sinister Strike" },
         }),
-        rh_assa = R({
-            { spell = "Cold Blood", minCombo = 4, offGcd = true },
-            { spell = "Slice and Dice", minCombo = 2, missingBuff = true, hold = 18 },
-            { spell = "Shank", maxEnergy = 60 },
-            { spell = "Rupture", mode = "aoe", minCombo = 4, debuff = "Rupture", refresh = 3 },
-            { spell = "Eviscerate", minCombo = 4 },
-            { spell = "Mutilate" },
-        }),
-        rh_combat = R({
-            { spell = "Blade Flurry", minEnemies = 2 },
-            { spell = "Adrenaline Rush", maxEnergy = 55 },
-            { spell = "Cold Blood", minCombo = 5, offGcd = true },
-            { spell = "Slice and Dice", minCombo = 2, missingBuff = true, hold = 20 },
-            { spell = "Shank", maxEnergy = 65 },
-            { spell = "Eviscerate", minCombo = 5 },
-            { spell = "Sinister Strike" },
-        }),
-        rh_sub = R({
-            { spell = "Premeditation", offGcd = true },
-            { spell = "Garrote", needBuff = "Ghostly Strike", debuff = "Garrote", refresh = 3 },
-            { spell = "Garrote", needBuff = "Stealth", debuff = "Garrote", refresh = 3 },
-            { spell = "Slice and Dice", minCombo = 2, missingBuff = true, hold = 18 },
-            { spell = "Death Mark", minCombo = 4 },
-            { spell = "Rupture", minCombo = 4, debuff = "Rupture", refresh = 3 },
-            { spell = "Eviscerate", minCombo = 5 },
-            { spell = "Ghostly Strike" },
-            { spell = "Shank", maxEnergy = 65 },
-            { spell = "Backstab" },
-        }),
     },
     PRIEST = {
         shadow = R({
@@ -355,38 +212,6 @@ ns.ROTATIONS = {
             { spell = "Flash Heal", friend = true, hpBelow = 85 },
             { spell = "Renew", friend = true, debuff = "Renew", refresh = 0, hpBelow = 98 },
             { spell = "Smite", harm = true },
-        }),
-        rh_disc = R({
-            { spell = "Power Infusion", friend = true, hpBelow = 65 },
-            { spell = "Inner Focus", friend = true, hpBelow = 75 },
-            { spell = "Prayer of Healing", friend = true, mode = "aoe", hpBelow = 72 },
-            { spell = "Holy Nova", friend = true, mode = "aoe", hpBelow = 90 },
-            { spell = "Penance", friend = true, hpBelow = 88 },
-            { spell = "Heal", friend = true, hpBelow = 78 },
-            { spell = "Power Word: Shield", friend = true, hpBelow = 72, missingDebuff = "Weakened Soul", missingBuff = true, buffUnit = "friend" },
-            { spell = "Flash Heal", friend = true, hpBelow = 54 },
-            { spell = "Renew", friend = true, hpBelow = 99, debuff = "Renew", refresh = 0 },
-            { spell = "Penance", harm = true },
-            { spell = "Smite", harm = true },
-        }),
-        rh_pri_holy = R({
-            { spell = "Inner Focus", friend = true, hpBelow = 65 },
-            { spell = "Prayer of Mending", friend = true, hpBelow = 95 },
-            { spell = "Prayer of Healing", friend = true, mode = "aoe", hpBelow = 62 },
-            { spell = "Holy Nova", friend = true, mode = "aoe", hpBelow = 92 },
-            { spell = "Flash Heal", friend = true, hpBelow = 45 },
-            { spell = "Greater Heal", friend = true, hpBelow = 75 },
-            { spell = "Renew", friend = true, hpBelow = 96, debuff = "Renew", refresh = 0 },
-            { spell = "Heal", friend = true, hpBelow = 90 },
-            { spell = "Smite", harm = true },
-        }),
-        rh_shadow = R({
-            { spell = "Shadow Word: Pain", harm = true, debuff = "Shadow Word: Pain", refresh = 3 },
-            { spell = "Devouring Plague", harm = true, debuff = "Devouring Plague", refresh = 2 },
-            { spell = "Vampiric Embrace", harm = true, debuff = "Vampiric Embrace", refresh = 3 },
-            { spell = "Shadow Word: Death", harm = true, minHealth = 45 },
-            { spell = "Mind Blast", harm = true },
-            { spell = "Mind Flay", harm = true },
         }),
     },
     SHAMAN = {
@@ -425,39 +250,6 @@ ns.ROTATIONS = {
             { spell = "Flame Shock", harm = true, debuff = "Flame Shock", refresh = 0 },
             { spell = "Lightning Bolt", harm = true },
         }),
-        rh_ele = R({
-            { spell = "Lightning Mastery" },
-            { spell = "Fire Nova", mode = "aoe" },
-            { spell = "Magma Totem", mode = "aoe", suppress = 18 },
-            { spell = "Chain Lightning", mode = "aoe" },
-            { spell = "Searing Totem", mode = "st", suppress = 50 },
-            { spell = "Flame Shock", debuff = "Flame Shock", refresh = 3 },
-            { spell = "Chain Lightning", minEnemies = 2 },
-            { spell = "Earth Shock", mode = "st", minMana = 45 },
-            { spell = "Lightning Bolt" },
-        }),
-        rh_enh = R({
-            { spell = "Rage of the Farseer" },
-            { spell = "Magma Totem", mode = "aoe", suppress = 18 },
-            { spell = "Fire Nova", mode = "aoe" },
-            { spell = "Chain Lightning", mode = "aoe", minAuraStacks = { "Maelstrom Weapon", 5 } },
-            { spell = "Lightning Bolt", minAuraStacks = { "Maelstrom Weapon", 5 } },
-            { spell = "Stormstrike" },
-            { spell = "Flame Shock", debuff = "Flame Shock", refresh = 3 },
-            { spell = "Earth Shock", needBuff = "Stormstrike" },
-            { spell = "Earth Shock", minMana = 40 },
-        }),
-        rh_sha_resto = R({
-            { spell = "Water Shield", missingBuff = true, hold = 300, suppress = 300 },
-            { spell = "Mana Tide Totem", maxMana = 65 },
-            { spell = "Riptide", friend = true, hpBelow = 95, debuff = "Riptide", refresh = 0 },
-            { spell = "Chain Heal", friend = true, mode = "aoe", hpBelow = 90 },
-            { spell = "Lesser Healing Wave", friend = true, hpBelow = 58 },
-            { spell = "Healing Wave", friend = true, hpBelow = 88 },
-            { spell = "Chain Heal", friend = true, hpBelow = 94 },
-            { spell = "Flame Shock", harm = true, debuff = "Flame Shock", refresh = 0 },
-            { spell = "Lightning Bolt", harm = true },
-        }),
     },
     MAGE = {
         arcane = R({
@@ -479,11 +271,11 @@ ns.ROTATIONS = {
             { spell = "Fire Blast" },
             { spell = "Scorch", upTo = 5 },
             { spell = "Scorch", debuff = "Fire Vulnerability", refresh = 4 },
-            { spell = "Arcane Missiles", variant = "deep", needBuff = "Missile Barrage" },
+            { spell = "Arcane Missiles", missing = "Frostfire Bolt", needBuff = "Missile Barrage" },
             { spell = "Combustion", missingBuff = true },
-            { spell = "Frostfire Bolt", variant = "frostfire", needBuff = "Fingers of Frost" },
-            { spell = "Fireball", variant = "deep" },
-            { spell = "Frostfire Bolt", variant = "frostfire" },
+            { spell = "Frostfire Bolt", knows = "Frostfire Bolt", needBuff = "Fingers of Frost" },
+            { spell = "Fireball", missing = "Frostfire Bolt" },
+            { spell = "Frostfire Bolt", knows = "Frostfire Bolt" },
             { spell = "Flamestrike", mode = "aoe" },
             { spell = "Blast Wave", mode = "aoe" },
             { spell = "Arcane Explosion", mode = "aoe" },
@@ -498,36 +290,6 @@ ns.ROTATIONS = {
             { spell = "Fire Blast", belowLevel = 50 },
             { spell = "Frostbolt" },
         }),
-        rh_arcane = R({
-            { spell = "Arcane Power" },
-            { spell = "Presence of Mind", mode = "st" },
-            { spell = "Arcane Explosion", mode = "aoe" },
-            { spell = "Arcane Missiles", needBuff = "Missile Barrage" },
-            { spell = "Arcane Blast", needBuff = "Clearcasting" },
-            { spell = "Arcane Blast", upTo = 4 },
-            { spell = "Arcane Wrath" },
-            { spell = "Arcane Missiles" },
-        }),
-        rh_fire = R({
-            { spell = "Combustion" },
-            { spell = "Blast Wave", mode = "aoe" },
-            { spell = "Flamestrike", mode = "aoe" },
-            { spell = "Arcane Explosion", mode = "aoe" },
-            { spell = "Scorch", mode = "st", upTo = 2 },
-            { spell = "Pyroblast", minHeat = 3 },
-            { spell = "Fire Blast" },
-            { spell = "Scorch", mode = "st", upTo = 5 },
-            { spell = "Scorch", mode = "st", debuff = "Fire Vulnerability", refresh = 4 },
-            { spell = "Fireball" },
-        }),
-        rh_frost = R({
-            { spell = "Ice Barrier", missingBuff = true, hold = 55 },
-            { spell = "Cone of Cold", mode = "aoe" },
-            { spell = "Blizzard", mode = "aoe" },
-            { spell = "Ice Lance", needBuff = "Fingers of Frost" },
-            { spell = "Cone of Cold", minAuraStacks = { "Winter's Chill", 5 } },
-            { spell = "Frostbolt" },
-        }),
     },
     WARLOCK = {
         affliction = R({
@@ -537,26 +299,22 @@ ns.ROTATIONS = {
             { spell = "Corruption", debuff = "Corruption", refresh = 0 },
             { spell = "Siphon Life", debuff = "Siphon Life", refresh = 0 },
             { spell = "Immolate", belowLevel = 50, debuff = "Immolate", refresh = 1.5 },
-            { spell = "Immolate", variant = "ruin", debuff = "Immolate", refresh = 1.5 },
-            { spell = "Shadow Bolt", variant = "wrack", needBuff = "Shadow Trance" },
+            { spell = "Immolate", missing = "Wrack", debuff = "Immolate", refresh = 1.5 },
+            { spell = "Shadow Bolt", knows = "Wrack", needBuff = "Shadow Trance" },
             { spell = "Life Tap", maxMana = 35, minHealth = 50 },
-            { spell = "Wrack", variant = "wrack" },
-            { spell = "Shadow Bolt", variant = "ruin" },
+            { spell = "Wrack", knows = "Wrack" },
+            { spell = "Shadow Bolt", missing = "Wrack" },
             { spell = "Hellfire", mode = "aoe" },
             { spell = "Rain of Fire", mode = "aoe", missing = "Hellfire" },
-            { spell = "Shadow Bolt", missing = "Wrack" },
         }),
         demonology = R({
-            { spell = "Searing Pain", variant = "fire", missingDebuff = "Demonic Brand" },
             { spell = "Bane of Agony", debuff = "Bane of Agony", refresh = 0 },
             { spell = "Curse of the Elements", debuff = "Curse of the Elements", refresh = 0 },
-            { spell = "Searing Pain", variant = "shadow", missingDebuff = "Demonic Brand" },
+            { spell = "Searing Pain", missingDebuff = "Demonic Brand" },
             { spell = "Immolate", debuff = "Immolate", refresh = 1.5 },
             { spell = "Corruption", debuff = "Corruption", refresh = 0 },
-            { spell = "Soul Fire", variant = "fire", needBuff = "Decimation" },
             { spell = "Life Tap", maxMana = 30, minHealth = 50 },
-            { spell = "Searing Pain", variant = "fire" },
-            { spell = "Shadow Bolt", variant = "shadow" },
+            { spell = "Shadow Bolt" },
             { spell = "Hellfire", mode = "aoe" },
             { spell = "Shadow Bolt", missing = "Searing Pain" },
         }),
@@ -572,35 +330,6 @@ ns.ROTATIONS = {
             { spell = "Searing Pain", missing = "Incinerate" },
             { spell = "Hellfire", mode = "aoe" },
             { spell = "Rain of Fire", mode = "aoe" },
-        }),
-        rh_affli = R({
-            { spell = "Life Tap", maxMana = 25, minHealth = 45 },
-            { spell = "Curse of the Elements", missingDebuff = "Curse of the Elements" },
-            { spell = "Corruption", debuff = "Corruption", refresh = 3 },
-            { spell = "Rain of Fire", mode = "aoe" },
-            { spell = "Bane of Agony", mode = "st", debuff = "Bane of Agony", refresh = 3 },
-            { spell = "Siphon Life", mode = "st", debuff = "Siphon Life", refresh = 3 },
-            { spell = "Shadow Bolt", needBuff = "Shadow Trance" },
-            { spell = "Wrack", mode = "st" },
-            { spell = "Shadow Bolt" },
-        }),
-        rh_demo = R({
-            { spell = "Life Tap", maxMana = 25, minHealth = 45 },
-            { spell = "Curse of the Elements", missingDebuff = "Curse of the Elements" },
-            { spell = "Corruption", debuff = "Corruption", refresh = 3 },
-            { spell = "Hellfire", mode = "aoe" },
-            { spell = "Bane of Agony", mode = "st", debuff = "Bane of Agony", refresh = 3 },
-            { spell = "Soul Fire", needBuff = "Decimation" },
-            { spell = "Shadow Bolt" },
-        }),
-        rh_destro = R({
-            { spell = "Life Tap", maxMana = 25, minHealth = 45 },
-            { spell = "Bane of Havoc", minEnemies = 2, debuff = "Bane of Havoc", refresh = 3 },
-            { spell = "Rain of Fire", mode = "aoe" },
-            { spell = "Immolate", debuff = "Immolate", refresh = 2 },
-            { spell = "Conflagrate" },
-            { spell = "Shadowburn" },
-            { spell = "Incinerate" },
         }),
     },
     DRUID = {
@@ -649,103 +378,5 @@ ns.ROTATIONS = {
             { spell = "Moonfire", harm = true, debuff = "Moonfire", refresh = 0 },
             { spell = "Wrath", harm = true },
         }),
-        rh_balance = R({
-            { spell = "Moonkin Form", harm = true, notForm = "moonkin" },
-            { spell = "Moonfire", harm = true, debuff = "Moonfire", refresh = 2 },
-            { spell = "Hurricane", harm = true, mode = "aoe" },
-            { spell = "Insect Swarm", harm = true, debuff = "Insect Swarm", refresh = 2 },
-            { spell = "Starfire", harm = true, minEclipse = 3 },
-            { spell = "Wrath", harm = true },
-        }),
-        rh_feral = R({
-            { spell = "Cat Form", notForm = "cat" },
-            { spell = "Shifting Power", maxEnergy = 45, offGcd = true },
-            { spell = "Primal Bite", debuff = "Primal Bite", refresh = 2 },
-            { spell = "Rip", minCombo = 5, debuff = "Rip", refresh = 2 },
-            { spell = "Ferocious Bite", minCombo = 5 },
-            { spell = "Rake", debuff = "Rake", refresh = 2 },
-            { spell = "Shred" },
-        }),
-        rh_feral_tank = R({
-            { spell = "Dire Bear Form", notForm = "bear" },
-            { spell = "Bear Form", notForm = "bear", missing = "Dire Bear Form" },
-            { spell = "Swipe", mode = "aoe" },
-            { spell = "Demoralizing Roar", mode = "aoe", debuff = "Demoralizing Roar", refresh = 5 },
-            { spell = "Lacerate", mode = "st", upTo = 2 },
-            { spell = "Primal Bite" },
-            { spell = "Lacerate", mode = "st", upTo = 5 },
-            { spell = "Lacerate", mode = "st", debuff = "Lacerate", refresh = 4 },
-            { spell = "Demoralizing Roar", mode = "st", debuff = "Demoralizing Roar", refresh = 7 },
-            { spell = "Swipe", minRage = 45 },
-            { spell = "Maul", minRage = 46, offGcd = true },
-        }),
-        rh_dru_resto = R({
-            { spell = "Nature's Swiftness", friend = true, hpBelow = 45 },
-            { spell = "Swiftmend", friend = true, hpBelow = 62 },
-            { spell = "Wild Growth", friend = true, mode = "aoe", hpBelow = 94 },
-            { spell = "Rejuvenation", friend = true, hpBelow = 95, debuff = "Rejuvenation", refresh = 0 },
-            { spell = "Healing Touch", friend = true, hpBelow = 80 },
-            { spell = "Regrowth", friend = true, hpBelow = 70, debuff = "Regrowth", refresh = 0 },
-            { spell = "Wrath", harm = true },
-            { spell = "Moonfire", harm = true, debuff = "Moonfire", refresh = 2 },
-        }),
     },
 }
-
-function ns.VariantLabel(key)
-    local specs = {
-        { "PALADIN", "retribution" },
-        { "MAGE", "fire" },
-        { "WARLOCK", "affliction" },
-        { "WARLOCK", "demonology" },
-        { "HUNTER", "survival" },
-    }
-    for i = 1, #specs do
-        local _, names = ns.VariantsFor(specs[i][1], specs[i][2])
-        if names and names[key] then return names[key] end
-    end
-    return key
-end
-
-function ns.VariantsFor(class, spec)
-    if class == "PALADIN" and spec == "retribution" then
-        return { "unsealed", "shockadin" }, { unsealed = "Unsealed Wrath", shockadin = "Shockadin" }
-    end
-    if class == "MAGE" and spec == "fire" then
-        return { "deep", "frostfire" }, { deep = "Deep Fire", frostfire = "Frostfire" }
-    end
-    if class == "WARLOCK" and spec == "affliction" then
-        return { "wrack", "ruin" }, { wrack = "Wrack", ruin = "SM Ruin" }
-    end
-    if class == "WARLOCK" and spec == "demonology" then
-        return { "shadow", "fire" }, { shadow = "Shadow", fire = "Fire" }
-    end
-    if class == "HUNTER" and spec == "survival" then
-        return { "ranged", "melee" }, { ranged = "Ranged", melee = "Melee" }
-    end
-    return nil, nil
-end
-
-function ns.AutoVariant(class, spec)
-    if class == "PALADIN" and spec == "retribution" then
-        -- Holy Shock i Unsealed Wrath nie mieszczą się w jednym buildzie 51 punktów.
-        if ns.Knows("Holy Shock") then return "shockadin" end
-        return "unsealed"
-    end
-    if class == "MAGE" and spec == "fire" then
-        if ns.Knows("Frostfire Bolt") then return "frostfire" end
-        return "deep"
-    end
-    if class == "WARLOCK" and spec == "affliction" then
-        if ns.Knows("Wrack") then return "wrack" end
-        return "ruin"
-    end
-    if class == "WARLOCK" and spec == "demonology" then
-        return "shadow"
-    end
-    if class == "HUNTER" and spec == "survival" then
-        if ns.Knows("Strider Kick") or ns.Knows("Summon Hawk") then return "melee" end
-        return "ranged"
-    end
-    return nil
-end

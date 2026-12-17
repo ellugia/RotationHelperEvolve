@@ -54,40 +54,171 @@ function ns.BuiltinSpecs(class)
         table.insert(list, at, "feral_tank")
         seen.feral_tank = true
     end
-    local rhList = class and ns.RH_CLASS_ROTATIONS and ns.RH_CLASS_ROTATIONS[class] or {}
-    for i = 1, #rhList do
-        local rhKey = rhList[i]
-        if rotations[rhKey] and not seen[rhKey] then
-            list[#list + 1] = rhKey
-            seen[rhKey] = true
-        end
-    end
     for spec in pairs(rotations) do
         if not seen[spec] then list[#list + 1] = spec end
     end
     return list
 end
 
-function ns.SelectedId(kind)
+local function CurrentGroup()
+    return (ns.ActiveSpecGroup and ns.ActiveSpecGroup()) or 1
+end
+
+local function ParseSlot(specOrSlot)
+    if type(specOrSlot) == "string" and specOrSlot:find(":", 1, true) then
+        local g, s = specOrSlot:match("^(%d+):(.+)$")
+        if g and s and s ~= "" then
+            return specOrSlot, s, tonumber(g)
+        end
+    end
+    local s = (type(specOrSlot) == "string" and specOrSlot ~= "" and specOrSlot)
+        or (ns.ActiveSpec and ns.ActiveSpec()) or (ns.Spec and ns.Spec()) or ""
+    local g = CurrentGroup()
+    if s == "" then return "", "", g end
+    return g .. ":" .. s, s, g
+end
+
+local function MigrateChoice(row, activeSpec, activeGroup)
+    if not row then return end
+    local group = tonumber(activeGroup) or CurrentGroup()
+    if type(row.bySpec) ~= "table" then
+        row.bySpec = {}
+        if type(row.rotation) == "string" and row.rotation ~= "" and not row.rotation:find("^builtin:") then
+            if activeSpec and activeSpec ~= "" then
+                row.bySpec[group .. ":" .. activeSpec] = row.rotation
+            end
+        end
+    end
+    if type(row.groupSpec) ~= "table" then
+        row.groupSpec = {}
+    end
+    local legacyKeys = {}
+    for k, v in pairs(row.bySpec) do
+        if type(k) == "string" and not k:find(":", 1, true) then
+            legacyKeys[#legacyKeys + 1] = { key = k, val = v }
+        end
+    end
+    for i = 1, #legacyKeys do
+        local entry = legacyKeys[i]
+        local targetGroup = (entry.key == activeSpec) and group or 1
+        local dest = targetGroup .. ":" .. entry.key
+        if row.bySpec[dest] == nil then
+            row.bySpec[dest] = entry.val
+        end
+        row.bySpec[entry.key] = nil
+    end
+    if activeSpec and activeSpec ~= "" and group then
+        row.groupSpec[group] = activeSpec
+    end
+    row.rotation = nil
+end
+
+local function ValidRotationId(class, id)
+    if type(id) ~= "string" or id == "" then return false end
+    if id:find("^builtin:") then
+        local key = id:sub(9)
+        return class and ns.ROTATIONS and ns.ROTATIONS[class] and ns.ROTATIONS[class][key] ~= nil or false
+    end
+    local item = ns.FindLibrary(id)
+    return item ~= nil and item.class == class and item.kind == "rotation"
+end
+
+function ns.SelectedId(kind, specOrSlot)
     local class = ns.Class()
     local row = ChoiceRow(class)
-    local id = row and row[kind]
     if kind == "situation" then
+        local id = row and row.situation
         if not id or id == "" then return "builtin" end
         if not id:find("^builtin") and not ns.FindLibrary(id) then return "builtin" end
         return id
     end
-    if not id or id == "" or (not id:find("^builtin:") and not ns.FindLibrary(id)) then
-        local spec = ns.ActiveRotation and ns.ActiveRotation() or ns.Spec()
-        return "builtin:" .. (spec or "")
+    local slotKey, baseSpec = ParseSlot(specOrSlot)
+    local liveSpec = (ns.ActiveSpec and ns.ActiveSpec()) or (ns.Spec and ns.Spec()) or baseSpec
+    MigrateChoice(row, liveSpec, CurrentGroup())
+    local id = row and row.bySpec and row.bySpec[slotKey]
+    if not ValidRotationId(class, id) then
+        return "builtin:" .. baseSpec
     end
     return id
 end
 
-function ns.SetSelected(kind, id)
+function ns.SetSelected(kind, id, specOrSlot)
     local class = ns.Class()
     local row = ChoiceRow(class)
-    if row then row[kind] = id end
+    if not row then return end
+    if kind == "situation" then
+        row.situation = id
+        return
+    end
+    local slotKey, baseSpec, targetGroup = ParseSlot(specOrSlot)
+    local liveSpec = (ns.ActiveSpec and ns.ActiveSpec()) or (ns.Spec and ns.Spec()) or baseSpec
+    MigrateChoice(row, liveSpec, CurrentGroup())
+    if slotKey ~= "" then
+        row.bySpec[slotKey] = id
+        if targetGroup and baseSpec ~= "" then
+            row.groupSpec[targetGroup] = baseSpec
+        end
+    end
+end
+
+function ns.AssignedSpecsFor(rotationId)
+    local class = ns.Class()
+    local row = ChoiceRow(class)
+    if not row then return {} end
+    local liveSpec = (ns.ActiveSpec and ns.ActiveSpec()) or (ns.Spec and ns.Spec()) or ""
+    local liveGroup = CurrentGroup()
+    MigrateChoice(row, liveSpec, liveGroup)
+    local seen = {}
+    local out = {}
+    local function add(slotKey)
+        if not seen[slotKey] then
+            seen[slotKey] = true
+            out[#out + 1] = slotKey
+        end
+    end
+    for slotKey, assignedId in pairs(row.bySpec) do
+        if assignedId == rotationId and ValidRotationId(class, assignedId) then
+            add(slotKey)
+        end
+    end
+    local groupSpecs = {}
+    for g, s in pairs(row.groupSpec) do
+        groupSpecs[g] = s
+    end
+    if liveSpec ~= "" then groupSpecs[liveGroup] = liveSpec end
+    for g, s in pairs(groupSpecs) do
+        if type(s) == "string" and s ~= "" then
+            local sk = tostring(g) .. ":" .. s
+            if ns.SelectedId("rotation", sk) == rotationId then
+                add(sk)
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        local ga, sa = a:match("^(%d+):(.+)$")
+        local gb, sb = b:match("^(%d+):(.+)$")
+        local na, nb = tonumber(ga) or 99, tonumber(gb) or 99
+        if na ~= nb then return na < nb end
+        return (sa or a) < (sb or b)
+    end)
+    return out
+end
+
+function ns.ActiveRotationLabel()
+    local class = ns.Class()
+    local specKey = (ns.ActiveSpec and ns.ActiveSpec()) or (ns.Spec and ns.Spec())
+    local id = ns.SelectedId("rotation", specKey)
+    if type(id) == "string" then
+        if id:find("^builtin:") then
+            local key = id:sub(9)
+            return (ns.SPEC_NAMES and ns.SPEC_NAMES[key]) or key
+        end
+        local item = ns.FindLibrary(id)
+        if item and item.class == class and item.name and item.name ~= "" then
+            return item.name
+        end
+    end
+    return (ns.SPEC_NAMES and specKey and ns.SPEC_NAMES[specKey]) or specKey or "None"
 end
 
 function ns.SelectedLibrary(kind)
@@ -98,14 +229,15 @@ function ns.SelectedLibrary(kind)
 end
 
 function ns.StepsFor(class, spec)
+    local specKey = spec or (ns.ActiveSpec and ns.ActiveSpec()) or (ns.Spec and ns.Spec())
     local item = ns.SelectedLibrary("rotation")
     if item and item.class == class and type(item.steps) == "table" then return item.steps end
-    local id = ns.SelectedId("rotation")
+    local id = ns.SelectedId("rotation", spec)
     if type(id) == "string" and id:find("^builtin:") then
         local key = id:sub(9)
         if ns.ROTATIONS[class] and ns.ROTATIONS[class][key] then return ns.ROTATIONS[class][key] end
     end
-    return ns.ROTATIONS[class] and ns.ROTATIONS[class][spec]
+    return ns.ROTATIONS[class] and ns.ROTATIONS[class][specKey]
 end
 
 function ns.CustomSituationActive()
@@ -402,18 +534,23 @@ function ns.DeleteRotation(id)
     local item, index = ns.FindLibrary(id)
     if not item or not index then return end
     table.remove(Library(), index)
-    if ns.SelectedId(item.kind) == id then
-        ns.SetSelected(item.kind, nil)
+    if item.kind == "situation" then
+        if ns.SelectedId("situation") == id then
+            ns.SetSelected("situation", nil)
+        end
+    else
+        local row = ChoiceRow(item.class or ns.Class())
+        if row and type(row.bySpec) == "table" then
+            for specKey, assignedId in pairs(row.bySpec) do
+                if assignedId == id then row.bySpec[specKey] = nil end
+            end
+        end
     end
 end
 
 function ns.StepSummary(step)
     if type(step) ~= "table" then return "" end
     local bits = {}
-    if step.variant then
-        local label = ns.VariantLabel and ns.VariantLabel(step.variant) or step.variant
-        bits[#bits + 1] = label
-    end
     if step.mode == "aoe" then bits[#bits + 1] = "AoE" end
     if step.mode == "st" then bits[#bits + 1] = "single target" end
     if step.hpBelow then bits[#bits + 1] = "target < " .. step.hpBelow .. "%" end
@@ -493,9 +630,9 @@ function ns.StepSummary(step)
 end
 
 -- Fields a block can carry. Tables are stored as a|b|c so a copied built-in
--- rotation still has its variant and its combat conditions.
+-- rotation keeps its combat conditions.
 local FIELDS = {
-    "variant", "mode", "hpBelow", "hpAbove", "minHealth", "minCombo", "minRage", "maxRage",
+    "mode", "hpBelow", "hpAbove", "minHealth", "minCombo", "minRage", "maxRage",
     "minEnergy", "maxEnergy", "maxMana", "minHeat", "minEclipse", "minEnemies",
     "when", "dispel", "magic", "friend", "harm", "missingBuff", "missingDebuff", "needBuff",
     "needBuffRemain", "afterDebuff", "afterDebuffKnows", "minAuraStacks", "auraStacksBelow",
@@ -628,7 +765,8 @@ local function ApplyField(step, key, value)
         step[key] = ListValue(key, value)
         return
     end
-    if key == "debuff" or key == "knows" or key == "variant" or key == "missingDebuff"
+    if key == "variant" then return end
+    if key == "debuff" or key == "knows" or key == "missingDebuff"
         or key == "needBuff" or key == "afterDebuff" or key == "afterDebuffKnows"
         or key == "notForm" or key == "ifReady" or key == "unlessReady" or key == "missing"
         or key == "buffUnit" then

@@ -108,7 +108,6 @@ end
 local function CondMatches(step, ctx)
     if step.belowLevel and ctx.level >= step.belowLevel then return No("level " .. ctx.level .. " >= belowLevel " .. step.belowLevel) end
     if step.aboveLevel and ctx.level < step.aboveLevel then return No("level below aboveLevel") end
-    if step.variant and step.variant ~= ctx.variant then return No("variant " .. tostring(ctx.variant) .. " ~= " .. tostring(step.variant)) end
     if step.mode == "aoe" and not ctx.aoe then return No("mode aoe, single target now") end
     if step.mode == "st" and ctx.aoe then return No("mode st, aoe now (enemies " .. tostring(ctx.enemies) .. ")") end
     if step.minEnemies and ctx.enemies < step.minEnemies then return No("too few enemies") end
@@ -453,7 +452,6 @@ function ns.Context()
     local class = ns.Class()
     local spec = ns.Spec()
     local rotation = ns.ActiveRotation()
-    local variant = ns.Variant()
     local aoeMode = ns.char and ns.char.aoe or "auto"
     local enemies = ns.EnemyCount()
     local need = math.floor(tonumber(ns.Setting("aoeAt")) or 3)
@@ -473,7 +471,6 @@ function ns.Context()
         class = class,
         spec = spec,
         rotation = rotation,
-        variant = variant,
         aoe = aoe,
         enemies = enemies,
         enemy = enemy,
@@ -840,7 +837,6 @@ local function LaneStructuralMatch(step, ctx)
     if gate and not ns.ToggleOn(gate) then return false end
     if step.belowLevel and ctx.level >= step.belowLevel then return false end
     if step.aboveLevel and ctx.level < step.aboveLevel then return false end
-    if step.variant and step.variant ~= ctx.variant then return false end
     if step.mode == "aoe" and not ctx.aoe then return false end
     if step.mode == "st" and ctx.aoe then return false end
     if step.notRaid and ctx.raid then return false end
@@ -1203,7 +1199,7 @@ function ns.FlatSteps(list, out)
     return out
 end
 
-function ns.Unresolved(class, rotation, variant)
+function ns.Unresolved(class, rotation)
     local list = ns.StepsFor and ns.StepsFor(class, rotation)
         or (ns.ROTATIONS[class] and ns.ROTATIONS[class][rotation])
     local missing = {}
@@ -1212,7 +1208,7 @@ function ns.Unresolved(class, rotation, variant)
     local steps = ns.FlatSteps(list)
     for i = 1, #steps do
         local key = steps[i].spell
-        if key and not seen[key] and (not steps[i].variant or steps[i].variant == variant) then
+        if key and not seen[key] then
             seen[key] = true
             if ns.SPELLS[key] and not ns.SPELLS[key].aura and not ns.Resolve(key) then
                 missing[#missing + 1] = key

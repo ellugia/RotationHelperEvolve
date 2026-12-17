@@ -85,7 +85,6 @@ end
 local CHAR_DEFAULTS = {
     aoe = "auto",
     role = nil,
-    variant = {},
     enabled = true,
     spellBinds = {},
     buildPoint = { "CENTER", "CENTER", 40, 40 },
@@ -474,9 +473,12 @@ local function OnEvent(_, event, ...)
         return
     end
     if event == "PLAYER_TALENT_UPDATE" or event == "TRAIT_CONFIG_UPDATED"
-        or event == "CHARACTER_POINTS_CHANGED" or event == "ACTIVE_TALENT_GROUP_CHANGED" then
+        or event == "CHARACTER_POINTS_CHANGED" or event == "ACTIVE_TALENT_GROUP_CHANGED"
+        or event == "ACTIVE_PLAYER_SPECIALIZATION_CHANGED" or event == "PLAYER_SPECIALIZATION_CHANGED" then
         if ns.InvalidateSpellCaches then ns.InvalidateSpellCaches() end
         if ns.RefreshSpec then ns.RefreshSpec() end
+        if ns.RefreshOptions then ns.RefreshOptions() end
+        if ns.Tick then ns.Tick(true) end
         return
     end
     if event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB"
@@ -579,7 +581,8 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 
 local OPTIONAL = {
     "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED", "CHARACTER_POINTS_CHANGED",
-    "ACTIVE_TALENT_GROUP_CHANGED", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB",
+    "ACTIVE_TALENT_GROUP_CHANGED", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED",
+    "PLAYER_SPECIALIZATION_CHANGED", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB",
     "LEARNED_SPELL_IN_SKILL_LINE", "SKILL_LINES_CHANGED",
     "PLAYER_LEVEL_UP", "ACTIONBAR_SLOT_CHANGED", "UPDATE_BONUS_ACTIONBAR",
     "ACTIONBAR_PAGE_CHANGED", "UPDATE_MACROS", "UNIT_SPELLCAST_SUCCEEDED",
@@ -685,8 +688,6 @@ SlashCmdList.ROTATIONHELPEREVOLVE = function(msg)
         end
         ns.char.role = nextRole
         ns.Print("Role: " .. (ns.char.role or "auto"))
-    elseif cmd == "variant" or cmd == "wariant" then
-        if ns.CycleVariant then ns.CycleVariant() end
     elseif cmd == "builds" or cmd == "build" or cmd == "talenty" then
         if ns.ToggleBuilds then ns.ToggleBuilds() end
     elseif cmd == "options" or cmd == "settings" or cmd == "config" then
@@ -737,7 +738,7 @@ SlashCmdList.ROTATIONHELPEREVOLVE = function(msg)
             if not okTest then ns.Print("Glow test error: " .. tostring(err)) end
         end
     else
-        ns.Print("Commands: /rhe, /rhe options, /rhe hud, /rhe bars, /rhe test, /rhe aoe, /rhe role, /rhe variant, /rhe builds, /rhe lock, /rhe bind, /rhe status, /rhe power, /rhe overlay, /rhe range, /rhe enemies, /rhe immune, /rhe talents")
+        ns.Print("Commands: /rhe, /rhe options, /rhe hud, /rhe bars, /rhe test, /rhe aoe, /rhe role, /rhe builds, /rhe lock, /rhe bind, /rhe status, /rhe power, /rhe overlay, /rhe range, /rhe enemies, /rhe immune, /rhe talents")
         ns.Print("Unknown spell: hover its icon in the spellbook and type /rhe bind English Name")
     end
 end

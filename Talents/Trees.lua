@@ -89,10 +89,178 @@ local function SpellOf(spellId)
     return ns.V(info.name), ns.V(info.iconID)
 end
 
+local function GridAxis(values, stepHint)
+    local out = {}
+    if #values == 0 then return out end
+    local sorted = {}
+    for i = 1, #values do sorted[i] = values[i] end
+    table.sort(sorted)
+    local span = sorted[#sorted] - sorted[1]
+    if span <= 0 then
+        for i = 1, #sorted do out[sorted[i]] = 1 end
+        return out
+    end
+    local step = stepHint
+    if not step or step <= 0 then
+        local gaps = {}
+        for i = 2, #sorted do
+            local d = sorted[i] - sorted[i - 1]
+            if d > span * 0.06 then gaps[#gaps + 1] = d end
+        end
+        step = span / 6
+        if #gaps > 0 then
+            table.sort(gaps)
+            step = gaps[math.max(1, math.ceil(#gaps * 0.35))]
+        end
+    end
+    local tol = step * 0.42
+    local firstCenter
+    local i = 1
+    while i <= #sorted do
+        local anchor = sorted[i]
+        local sum = anchor
+        local j = i + 1
+        while j <= #sorted and (sorted[j] - anchor) <= tol do
+            sum = sum + sorted[j]
+            j = j + 1
+        end
+        local center = sum / (j - i)
+        if not firstCenter then firstCenter = center end
+        local gridIdx = math.max(1, math.floor((center - firstCenter) / step + 0.5) + 1)
+        for k = i, j - 1 do
+            out[sorted[k]] = gridIdx
+        end
+        i = j
+    end
+    return out
+end
+
+local function AxisBounds(values, fallbackLow, fallbackHigh)
+    local n = #values
+    if n < 4 then return fallbackLow, fallbackHigh end
+    table.sort(values)
+    local trim = math.floor(n / 4)
+    local q1 = values[trim + 1]
+    local q3 = values[n - trim]
+    local margin = math.max((q3 - q1) * 3, 15000)
+    return q1 - margin, q3 + margin
+end
+
+local function FilterOffCanvas(raw)
+    local xs, ys = {}, {}
+    for i = 1, #raw do
+        xs[#xs + 1] = raw[i].x
+        ys[#ys + 1] = raw[i].y
+    end
+    local lowX, highX = AxisBounds(xs, -15000, 30000)
+    local lowY, highY = AxisBounds(ys, -15000, 25000)
+    local kept = {}
+    for i = 1, #raw do
+        local item = raw[i]
+        if item.x >= lowX and item.x <= highX and item.y >= lowY and item.y <= highY then
+            kept[#kept + 1] = item
+        end
+    end
+    if #kept == 0 then return raw end
+    return kept
+end
+
+local function SplitThreeTrees(raw)
+    local groups = { {}, {}, {} }
+    if #raw == 0 then return groups, nil end
+    local xs, seen = {}, {}
+    local left, right = math.huge, -math.huge
+    for i = 1, #raw do
+        local x = raw[i].x
+        if x < left then left = x end
+        if x > right then right = x end
+        if not seen[x] then
+            seen[x] = true
+            xs[#xs + 1] = x
+        end
+    end
+    table.sort(xs)
+    local xSpan = right - left
+    if xSpan <= 0 then
+        for i = 1, #raw do groups[1][i] = raw[i] end
+        return groups, nil
+    end
+    local centers = {}
+    local jitter = xSpan * 0.015
+    local i = 1
+    while i <= #xs do
+        local anchor = xs[i]
+        local sum = anchor
+        local j = i + 1
+        while j <= #xs and (xs[j] - anchor) <= jitter do
+            sum = sum + xs[j]
+            j = j + 1
+        end
+        centers[#centers + 1] = sum / (j - i)
+        i = j
+    end
+    if #centers < 3 then
+        local span = xSpan / 3
+        for k = 1, #raw do
+            local tree = math.min(3, math.floor((raw[k].x - left) / span) + 1)
+            groups[tree][#groups[tree] + 1] = raw[k]
+        end
+        return groups, nil
+    end
+    local gapList = {}
+    for c = 2, #centers do
+        gapList[#gapList + 1] = {
+            idx = c - 1,
+            gap = centers[c] - centers[c - 1],
+            mid = (centers[c] + centers[c - 1]) / 2,
+        }
+    end
+    table.sort(gapList, function(a, b) return a.gap > b.gap end)
+    local cut1 = gapList[1].mid
+    local cut2 = gapList[2].mid
+    if cut1 > cut2 then cut1, cut2 = cut2, cut1 end
+    for k = 1, #raw do
+        local x = raw[k].x
+        local tree = x < cut1 and 1 or (x < cut2 and 2 or 3)
+        groups[tree][#groups[tree] + 1] = raw[k]
+    end
+    local secondLargestGap = gapList[2].gap
+    local colGaps = {}
+    for g = 3, #gapList do
+        local d = gapList[g].gap
+        if d > 0 and (d < secondLargestGap * 0.8 or d < xSpan * 0.15) then
+            colGaps[#colGaps + 1] = d
+        end
+    end
+    local colStep
+    if #colGaps > 0 then
+        table.sort(colGaps)
+        colStep = colGaps[math.max(1, math.ceil(#colGaps * 0.5))]
+    end
+    return groups, colStep
+end
+
+local function ActiveConfigId()
+    if C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup and C_SpecializationInfo.GetCombatConfigIDForSpecGroup then
+        local okGroup, group = ns.Call(C_SpecializationInfo.GetActiveSpecGroup)
+        local groupId = okGroup and PlainNumber(group) or nil
+        if groupId then
+            local okCfg, cid = ns.Call(C_SpecializationInfo.GetCombatConfigIDForSpecGroup, groupId)
+            local configId = okCfg and PlainNumber(cid) or nil
+            if configId and configId > 0 then return configId end
+        end
+    end
+    if C_ClassTalents and C_ClassTalents.GetActiveConfigID then
+        local ok, cid = ns.Call(C_ClassTalents.GetActiveConfigID)
+        local configId = ok and PlainNumber(cid) or nil
+        if configId and configId > 0 then return configId end
+    end
+    return nil
+end
+
 local function ReadTraits()
-    if not (C_ClassTalents and C_Traits and C_Traits.GetNodeInfo) then return nil end
-    local ok, configId = ns.Call(C_ClassTalents.GetActiveConfigID)
-    configId = ok and ns.V(configId) or nil
+    if not (C_Traits and C_Traits.GetNodeInfo and C_Traits.GetConfigInfo and C_Traits.GetTreeNodes) then return nil end
+    local configId = ActiveConfigId()
     if not configId then return nil end
     local infoOk, info = ns.Call(C_Traits.GetConfigInfo, configId)
     if not infoOk or type(info) ~= "table" or not info.treeIDs then return nil end
@@ -101,15 +269,34 @@ local function ReadTraits()
     local nodesOk, nodes = ns.Call(C_Traits.GetTreeNodes, treeId)
     if not nodesOk or type(nodes) ~= "table" then return nil end
     local raw = {}
-    local left, right = math.huge, -math.huge
     for i = 1, #nodes do
         local nodeOk, node = ns.Call(C_Traits.GetNodeInfo, configId, nodes[i])
-        if nodeOk and type(node) == "table" then
+        if nodeOk and type(node) == "table" and node.isVisible ~= false then
             local x = PlainNumber(node.posX)
             local y = PlainNumber(node.posY)
             local maxRank = PlainNumber(node.maxRanks) or 1
-            local rank = PlainNumber(node.currentRank) or 0
-            local entryId = node.entryIDs and ns.V(node.entryIDs[1])
+            local currentRank = PlainNumber(node.currentRank) or 0
+            local ranksPurchased = PlainNumber(node.ranksPurchased) or 0
+            local rank = math.max(currentRank, ranksPurchased)
+            local edges
+            if type(node.visibleEdges) == "table" and #node.visibleEdges > 0 then
+                edges = {}
+                for e = 1, #node.visibleEdges do
+                    local edge = node.visibleEdges[e]
+                    local targetId = type(edge) == "table" and PlainNumber(edge.targetNode)
+                    if targetId then edges[#edges + 1] = targetId end
+                end
+            end
+            local entryId
+            if type(node.activeEntry) == "table" then
+                entryId = ns.V(node.activeEntry.entryID)
+            end
+            if not entryId and type(node.entryIDsWithCommittedRanks) == "table" then
+                entryId = ns.V(node.entryIDsWithCommittedRanks[1])
+            end
+            if not entryId and type(node.entryIDs) == "table" then
+                entryId = ns.V(node.entryIDs[1])
+            end
             local name, icon
             if entryId and C_Traits.GetEntryInfo then
                 local entryOk, entry = ns.Call(C_Traits.GetEntryInfo, configId, entryId)
@@ -127,42 +314,43 @@ local function ReadTraits()
                 end
             end
             if x and y and name then
-                if x < left then left = x end
-                if x > right then right = x end
-                raw[#raw + 1] = { x = x, y = y, name = name, icon = icon, rank = rank, maxRank = maxRank, nodeId = nodes[i] }
+                raw[#raw + 1] = {
+                    x = x, y = y, name = name, icon = icon,
+                    rank = rank, maxRank = maxRank, nodeId = nodes[i], edges = edges,
+                }
             end
         end
     end
     if #raw == 0 then return nil end
-    local span = (right - left) / 3
-    local groups = { {}, {}, {} }
+    raw = FilterOffCanvas(raw)
+    local groups, colStep = SplitThreeTrees(raw)
+    local allYs, seenAllY = {}, {}
     for i = 1, #raw do
-        local tree = 1
-        if span > 0 then
-            tree = math.min(3, math.floor((raw[i].x - left) / span) + 1)
+        local y = raw[i].y
+        if not seenAllY[y] then
+            seenAllY[y] = true
+            allYs[#allYs + 1] = y
         end
-        groups[tree][#groups[tree] + 1] = raw[i]
     end
+    local yIndex = GridAxis(allYs)
     local class = ns.Class()
     local order = class and ns.TREES[class]
     local trees = {}
     for t = 1, 3 do
-        local ys, xs = {}, {}
-        local seenY, seenX = {}, {}
+        local xs, seenX = {}, {}
         for i = 1, #groups[t] do
-            local item = groups[t][i]
-            if not seenY[item.y] then seenY[item.y] = true ys[#ys + 1] = item.y end
-            if not seenX[item.x] then seenX[item.x] = true xs[#xs + 1] = item.x end
+            local x = groups[t][i].x
+            if not seenX[x] then
+                seenX[x] = true
+                xs[#xs + 1] = x
+            end
         end
-        table.sort(ys)
-        table.sort(xs)
-        local yIndex, xIndex = {}, {}
-        for i = 1, #ys do yIndex[ys[i]] = i end
-        for i = 1, #xs do xIndex[xs[i]] = i end
+        local xIndex = GridAxis(xs, colStep)
         local talents = {}
+        local byNodeId = {}
         for i = 1, #groups[t] do
             local item = groups[t][i]
-            AddTalent(talents, {
+            local talent = {
                 name = item.name,
                 icon = item.icon,
                 tier = yIndex[item.y] or 1,
@@ -170,7 +358,22 @@ local function ReadTraits()
                 nodeId = item.nodeId,
                 rank = item.rank,
                 maxRank = item.maxRank,
-            })
+            }
+            AddTalent(talents, talent)
+            if item.nodeId then byNodeId[item.nodeId] = talent end
+        end
+        for i = 1, #groups[t] do
+            local item = groups[t][i]
+            local src = item.nodeId and byNodeId[item.nodeId]
+            if src and item.edges then
+                for e = 1, #item.edges do
+                    local dst = byNodeId[item.edges[e]]
+                    if dst and src ~= dst and src.tier <= dst.tier then
+                        dst.preTier = src.tier
+                        dst.preColumn = src.column
+                    end
+                end
+            end
         end
         local specKey = order and order[t]
         trees[t] = {
@@ -287,14 +490,74 @@ local function Badge(frame)
     pcall(frame.SetBackdropBorderColor, frame, 0.45, 0.37, 0.2, 1)
 end
 
+local nativeNodeStyle
+
+local function HasAtlas(name)
+    return C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo(name) ~= nil
+end
+
+local function NativeNodeStyle()
+    if nativeNodeStyle then return nativeNodeStyle end
+    local gray
+    if HasAtlas("talents-node-square-gray") then gray = "talents-node-square-gray"
+    elseif HasAtlas("talents-node-square-locked") then gray = "talents-node-square-locked"
+    elseif HasAtlas("talents-node-square-greymax") then gray = "talents-node-square-greymax" end
+    nativeNodeStyle = {
+        yellow = HasAtlas("talents-node-square-yellow") and "talents-node-square-yellow" or nil,
+        green = HasAtlas("talents-node-square-green") and "talents-node-square-green" or nil,
+        gray = gray,
+        shadow = HasAtlas("talents-node-square-shadow") and "talents-node-square-shadow" or nil,
+    }
+    return nativeNodeStyle
+end
+
 local function PaintTalent(button, state)
+    if button.nativeNode then
+        local style = NativeNodeStyle()
+        if state == "maxed" then
+            button.frameTex:SetDesaturated(false)
+            button.frameTex:SetVertexColor(1, 1, 1)
+            pcall(button.frameTex.SetAtlas, button.frameTex, style.yellow)
+            button.icon:SetDesaturated(false)
+            button.icon:SetVertexColor(1, 1, 1)
+            button.rank:SetTextColor(1, 0.85, 0.1)
+        elseif state == "partial" then
+            button.frameTex:SetDesaturated(false)
+            button.frameTex:SetVertexColor(1, 1, 1)
+            pcall(button.frameTex.SetAtlas, button.frameTex, style.green or style.yellow)
+            button.icon:SetDesaturated(false)
+            button.icon:SetVertexColor(1, 1, 1)
+            button.rank:SetTextColor(0.2, 1, 0.2)
+        elseif state == "open" then
+            button.frameTex:SetDesaturated(false)
+            button.frameTex:SetVertexColor(1, 1, 1)
+            pcall(button.frameTex.SetAtlas, button.frameTex, style.green or style.yellow)
+            button.icon:SetDesaturated(false)
+            button.icon:SetVertexColor(1, 1, 1)
+            button.rank:SetTextColor(0.3, 1, 0.3)
+        else
+            if style.gray then
+                button.frameTex:SetDesaturated(false)
+                button.frameTex:SetVertexColor(1, 1, 1)
+                pcall(button.frameTex.SetAtlas, button.frameTex, style.gray)
+            else
+                pcall(button.frameTex.SetAtlas, button.frameTex, style.yellow)
+                button.frameTex:SetDesaturated(true)
+                button.frameTex:SetVertexColor(0.55, 0.55, 0.55)
+            end
+            button.icon:SetDesaturated(true)
+            button.icon:SetVertexColor(0.55, 0.55, 0.55)
+            button.rank:SetTextColor(0.6, 0.6, 0.6)
+        end
+        return
+    end
     local border = button.SetBackdropBorderColor
-    if state == "taken" then
+    if state == "maxed" then
         if border then button:SetBackdropBorderColor(1, 0.8, 0.1, 1) end
         button.icon:SetDesaturated(false)
         button.icon:SetVertexColor(1, 1, 1)
         button.rank:SetTextColor(1, 1, 1)
-    elseif state == "open" then
+    elseif state == "partial" or state == "open" then
         if border then button:SetBackdropBorderColor(0.15, 0.9, 0.15, 1) end
         button.icon:SetDesaturated(false)
         button.icon:SetVertexColor(1, 1, 1)
@@ -304,47 +567,6 @@ local function PaintTalent(button, state)
         button.icon:SetDesaturated(true)
         button.icon:SetVertexColor(0.55, 0.55, 0.55)
         button.rank:SetTextColor(0.6, 0.6, 0.6)
-    end
-end
-
--- Classic talent art: 256x256 + 44x256 on top, 256x75 + 44x75 below.
-local ART_PARTS = {
-    { "-TopLeft", 0, 1, 0, 1 },
-    { "-TopRight", 0, 0.6875, 0, 1 },
-    { "-BottomLeft", 0, 1, 0, 0.5859375 },
-    { "-BottomRight", 0, 0.6875, 0, 0.5859375 },
-}
-
-function ns.SpecArt(spec)
-    local class = ns.Class()
-    if not class or not spec or spec == "" then return nil end
-    return "Interface\\AddOns\\RotationHelperEvolve\\Textures\\Specs\\" .. string.lower(class) .. "_" .. spec
-end
-
-local function SetTreeArt(col, fileName, width, height)
-    local base = fileName and tostring(fileName) or nil
-    if base and base ~= "" and not base:find("[\\/]") then base = "Interface\\TalentFrame\\" .. base end
-    local leftW = math.floor(width * 256 / 300)
-    local topH = math.floor(height * 256 / 331)
-    local sizes = {
-        { leftW, topH, 1, -1 },
-        { width - leftW, topH, 1 + leftW, -1 },
-        { leftW, height - topH, 1, -1 - topH },
-        { width - leftW, height - topH, 1 + leftW, -1 - topH },
-    }
-    for i = 1, 4 do
-        local tex = col.art[i]
-        if base and base ~= "" then
-            local part = ART_PARTS[i]
-            tex:SetTexture(base .. part[1])
-            tex:SetTexCoord(part[2], part[3], part[4], part[5])
-            tex:ClearAllPoints()
-            tex:SetPoint("TOPLEFT", sizes[i][3], sizes[i][4])
-            tex:SetSize(math.max(1, sizes[i][1]), math.max(1, sizes[i][2]))
-            tex:Show()
-        else
-            tex:Hide()
-        end
     end
 end
 
@@ -385,10 +607,36 @@ function ns.RenderBuildTrees(parent, build, onClick)
     local pointLimit = tonumber(build and build.pointLimit)
     local atCap = pointLimit and planned >= pointLimit
     local width = parent:GetWidth()
-    if not width or width < 100 then width = 760 end
+    if not width or width < 100 then width = 864 end
     local height = parent:GetHeight()
-    if not height or height < 100 then height = 440 end
-    local colWidth = math.floor(width / math.max(1, #trees))
+    if not height or height < 100 then height = 420 end
+    local gap = 6
+    local colW = math.floor((width - gap * math.max(0, #trees - 1)) / math.max(1, #trees))
+    local globalMaxTier, globalMaxCol = 1, 4
+    for t = 1, #trees do
+        local list = trees[t].talents
+        for i = 1, #list do
+            local tal = list[i]
+            if tal.tier > globalMaxTier then globalMaxTier = tal.tier end
+            if tal.column > globalMaxCol then globalMaxCol = tal.column end
+        end
+    end
+    local availW = math.max(80, colW - 24)
+    local availH = math.max(120, height - 56)
+    local cellW = math.floor(availW / math.max(1, globalMaxCol))
+    local cellH = math.floor(availH / math.max(1, globalMaxTier))
+    local iconSize = math.max(26, math.min(44, math.floor(math.min(cellW, cellH) * 0.72)))
+    local stepX = globalMaxCol > 1 and math.min(math.floor(iconSize * 1.54), math.floor((availW - iconSize) / (globalMaxCol - 1))) or iconSize
+    local stepY = globalMaxTier > 1 and math.min(math.floor(iconSize * 1.50), math.floor((availH - iconSize) / (globalMaxTier - 1))) or iconSize
+    if stepX < iconSize + 4 then stepX = iconSize + 4 end
+    if stepY < iconSize + 4 then stepY = iconSize + 4 end
+    local gridH = (globalMaxTier - 1) * stepY + iconSize
+    local topY = -(44 + math.max(6, math.floor((height - 46 - gridH) / 2)))
+    parent.byTalentKey = {}
+    if parent.highlightedBtn and parent.highlightedBtn.orderHi then
+        parent.highlightedBtn.orderHi:Hide()
+    end
+    parent.highlightedBtn = nil
     for t = 1, #trees do
         local col = parent.cols[t]
         if not col then
@@ -401,15 +649,10 @@ function ns.RenderBuildTrees(parent, build, onClick)
                 pcall(col.SetBackdropColor, col, 0.03, 0.025, 0.02, 1)
                 pcall(col.SetBackdropBorderColor, col, 0.32, 0.25, 0.14, 1)
             end
-            col.art = {}
-            for i = 1, 4 do col.art[i] = col:CreateTexture(nil, "BACKGROUND", nil, 1) end
             col.shade = col:CreateTexture(nil, "BACKGROUND", nil, 2)
             col.shade:SetPoint("TOPLEFT", 1, -1)
             col.shade:SetPoint("BOTTOMRIGHT", -1, 1)
             col.shade:SetColorTexture(0, 0, 0, 0.22)
-            col.specArt = col:CreateTexture(nil, "ARTWORK")
-            col.specArt:SetAlpha(0.45)
-            col.specArt:SetVertexColor(1, 1, 1)
             col.icon = col:CreateTexture(nil, "OVERLAY", nil, 1)
             col.icon:SetSize(24, 24)
             col.icon:SetPoint("TOPLEFT", 14, -9)
@@ -437,33 +680,11 @@ function ns.RenderBuildTrees(parent, build, onClick)
         end
         col:Show()
         col:ClearAllPoints()
-        col:SetPoint("TOPLEFT", (t - 1) * colWidth, 0)
-        col:SetPoint("BOTTOMLEFT", (t - 1) * colWidth, 0)
-        col:SetWidth(colWidth - 6)
+        col:SetPoint("TOPLEFT", (t - 1) * (colW + gap), 0)
+        col:SetPoint("BOTTOMLEFT", (t - 1) * (colW + gap), 0)
+        col:SetWidth(colW)
         local tree = trees[t]
-        SetTreeArt(col, tree.fileName, colWidth - 8, height - 2)
         local specKey = ns.TREES and ns.Class() and ns.TREES[ns.Class()] and ns.TREES[ns.Class()][t]
-        local specPath = ns.SpecArt(specKey)
-        if col.specArt and specPath then
-            col.specArt:SetTexture(specPath)
-            col.specArt:SetVertexColor(1, 1, 1)
-            col.specArt:SetAlpha(0.45)
-            local artW = colWidth - 16
-            local artH = math.floor(artW * 2)
-            local maxH = height - 52
-            if artH > maxH then
-                artH = maxH
-                artW = math.floor(artH / 2)
-            end
-            if artW < 48 then artW = 48 end
-            if artH < 96 then artH = 96 end
-            col.specArt:ClearAllPoints()
-            col.specArt:SetSize(artW, artH)
-            col.specArt:SetPoint("BOTTOM", 0, 4)
-            col.specArt:Show()
-        elseif col.specArt then
-            col.specArt:Hide()
-        end
         local spent = 0
         local maxTier, maxCol = 1, 1
         local shown = {}
@@ -493,36 +714,55 @@ function ns.RenderBuildTrees(parent, build, onClick)
             col.icon:SetVertexColor(1, 1, 1)
             col.icon:SetAlpha(1)
         end
-        local iconSize = maxTier > 8 and 26 or 30
-        local stepX = math.min(50, math.floor((colWidth - 24) / math.max(1, maxCol)))
-        local stepY = math.min(50, math.floor((height - 60) / math.max(1, maxTier)))
-        if stepY < 32 then stepY = 32 end
-        local left = math.floor((colWidth - 6 - (maxCol - 1) * stepX - iconSize) / 2)
+        local gridW = (maxCol - 1) * stepX + iconSize
+        local left = math.floor((colW - gridW) / 2)
         local bySlot = {}
         for i = 1, #col.buttons do col.buttons[i]:Hide() end
         for i = 1, #col.lines do col.lines[i]:Hide() end
+        local style = NativeNodeStyle()
         for i = 1, #shown do
             local talent = shown[i]
             local button = col.buttons[i]
             if not button then
                 button = CreateFrame("Button", nil, col, "BackdropTemplate")
-                if button.SetBackdrop then
-                    pcall(button.SetBackdrop, button, ICON_BACKDROP)
-                    pcall(button.SetBackdropColor, button, 0, 0, 0, 1)
+                if style.yellow then
+                    button.nativeNode = true
+                    if style.shadow then
+                        button.shadow = button:CreateTexture(nil, "BACKGROUND")
+                        button.shadow:SetPoint("CENTER", 0, -2)
+                        pcall(button.shadow.SetAtlas, button.shadow, style.shadow)
+                        button.shadow:SetAlpha(0.65)
+                    end
+                    button.icon = button:CreateTexture(nil, "ARTWORK")
+                    button.icon:SetPoint("TOPLEFT", 2, -2)
+                    button.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+                    button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                    button.frameTex = button:CreateTexture(nil, "OVERLAY", nil, 1)
+                    button.frameTex:SetPoint("CENTER", 0, 0)
+                    button.badge = CreateFrame("Frame", nil, button)
+                    button.badge:SetAllPoints(button)
+                    button.badge:SetFrameLevel(button:GetFrameLevel() + 2)
+                    button.rank = button.badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                    button.rank:SetPoint("BOTTOMRIGHT", -3, 2)
+                else
+                    if button.SetBackdrop then
+                        pcall(button.SetBackdrop, button, ICON_BACKDROP)
+                        pcall(button.SetBackdropColor, button, 0, 0, 0, 1)
+                    end
+                    button.icon = button:CreateTexture(nil, "ARTWORK")
+                    button.icon:SetPoint("TOPLEFT", 2, -2)
+                    button.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+                    button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                    button.badge = CreateFrame("Frame", nil, button, "BackdropTemplate")
+                    button.badge:SetSize(14, 12)
+                    button.badge:SetPoint("BOTTOMRIGHT", 5, -4)
+                    button.badge:SetFrameLevel(button:GetFrameLevel() + 2)
+                    Badge(button.badge)
+                    button.rank = button.badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                    button.rank:SetPoint("CENTER", 0, 0)
+                    local rankFont, rankSize = button.rank:GetFont()
+                    if rankFont then button.rank:SetFont(rankFont, math.min(rankSize or 10, 10), "OUTLINE") end
                 end
-                button.icon = button:CreateTexture(nil, "ARTWORK")
-                button.icon:SetPoint("TOPLEFT", 2, -2)
-                button.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-                button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-                button.badge = CreateFrame("Frame", nil, button, "BackdropTemplate")
-                button.badge:SetSize(14, 12)
-                button.badge:SetPoint("BOTTOMRIGHT", 5, -4)
-                button.badge:SetFrameLevel(button:GetFrameLevel() + 2)
-                Badge(button.badge)
-                button.rank = button.badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                button.rank:SetPoint("CENTER", 0, 0)
-                local rankFont, rankSize = button.rank:GetFont()
-                if rankFont then button.rank:SetFont(rankFont, math.min(rankSize or 10, 10), "OUTLINE") end
                 button:SetScript("OnEnter", function(self)
                     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                     if self.tab and self.talentIndex and GameTooltip.SetTalent then
@@ -547,8 +787,21 @@ function ns.RenderBuildTrees(parent, build, onClick)
             end
             button:Show()
             button:SetSize(iconSize, iconSize)
+            if button.orderHi then button.orderHi:Hide() end
+            if button.nativeNode then
+                local fSz = math.floor(iconSize * 1.05)
+                button.frameTex:SetSize(fSz, fSz)
+                if button.shadow then
+                    local sSz = math.floor(iconSize * 1.15)
+                    button.shadow:SetSize(sSz, sSz)
+                end
+                local rankFont = button.rank:GetFont()
+                if rankFont then button.rank:SetFont(rankFont, iconSize >= 36 and 13 or 11, "THICKOUTLINE") end
+            else
+                button.badge:SetSize(iconSize >= 36 and 16 or 14, iconSize >= 36 and 13 or 12)
+            end
             local x = left + (talent.column - 1) * stepX
-            local y = -54 - (talent.tier - 1) * stepY
+            local y = topY - (talent.tier - 1) * stepY
             button:ClearAllPoints()
             button:SetPoint("TOPLEFT", x, y)
             if talent.icon then button.icon:SetTexture(talent.icon) end
@@ -559,15 +812,23 @@ function ns.RenderBuildTrees(parent, build, onClick)
             local pre = talent.preTier and talent.preColumn and byCell[talent.preTier .. ":" .. talent.preColumn]
             local gated = below >= (talent.tier - 1) * 5 and (not pre or pre.shown >= pre.maxRank)
             local open = gated and not atCap
-            local state = talent.shown > 0 and "taken" or (open and "open" or "locked")
+            local state
+            if talent.shown > 0 then
+                state = (talent.shown >= talent.maxRank) and "maxed" or "partial"
+            elseif open then
+                state = "open"
+            else
+                state = "locked"
+            end
             PaintTalent(button, state)
-            button.rank:SetText(talent.shown)
-            button.badge:SetShown(state ~= "locked")
+            button.rank:SetText(talent.shown > 0 and tostring(talent.shown) or "")
+            button.badge:SetShown(talent.shown > 0)
             button.talentName = talent.name
             button.rankText = talent.shown .. " / " .. talent.maxRank
             button.tab = talent.tab
             button.talentIndex = talent.index
             button.talentKey = ns.Norm(talent.name)
+            if button.talentKey then parent.byTalentKey[button.talentKey] = button end
             button.talentOpen = open
             button.maxRank = talent.maxRank
             button.shownRank = talent.shown
@@ -622,6 +883,97 @@ function ns.RenderBuildTrees(parent, build, onClick)
         return "Talent names on this client did not match the guide, so the tree shows your current points."
     end
     return "This guide has no full point list, so the tree shows your current talents. The link has the written build."
+end
+
+function ns.HighlightBuildTalent(parent, talentKey)
+    if not parent then return end
+    if parent.highlightedBtn and parent.highlightedBtn.orderHi then
+        parent.highlightedBtn.orderHi:Hide()
+    end
+    parent.highlightedBtn = nil
+    if not talentKey or not parent.byTalentKey then return end
+    local btn = parent.byTalentKey[talentKey]
+    if not btn then return end
+    if not btn.orderHi then
+        local hi = btn:CreateTexture(nil, "OVERLAY")
+        hi:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        if hi.SetBlendMode then hi:SetBlendMode("ADD") end
+        hi:SetVertexColor(1, 0.88, 0.25, 0.95)
+        hi:SetPoint("CENTER", btn, "CENTER", 0, 0)
+        btn.orderHi = hi
+    end
+    local sz = math.floor((btn:GetWidth() or 36) * 1.72)
+    btn.orderHi:SetSize(sz, sz)
+    btn.orderHi:Show()
+    parent.highlightedBtn = btn
+end
+
+function ns.TalentOrderSteps(build)
+    if type(build) ~= "table" or type(build.order) ~= "table" or #build.order == 0 then
+        return {}
+    end
+    local byKey = {}
+    local trees = ns.ReadTalentTrees()
+    if trees then
+        for t = 1, #trees do
+            local list = trees[t].talents or {}
+            for i = 1, #list do
+                local tal = list[i]
+                local key = tal.name and ns.Norm(tal.name)
+                if key then
+                    byKey[key] = {
+                        name = tal.name,
+                        tree = trees[t].name,
+                        tier = tal.tier,
+                        column = tal.column,
+                        icon = tal.icon,
+                        maxRank = tal.maxRank,
+                    }
+                end
+            end
+        end
+    end
+    local out = {}
+    for i = 1, #build.order do
+        local entry = build.order[i]
+        if type(entry) == "table" then
+            local key = entry.name and ns.Norm(entry.name)
+            local info = key and byKey[key] or nil
+            out[#out + 1] = {
+                step = #out + 1,
+                name = (info and info.name) or entry.name or "?",
+                key = key,
+                points = tonumber(entry.points) or 1,
+                tree = (info and info.tree) or entry.tree,
+                tier = info and info.tier or nil,
+                column = info and info.column or nil,
+                icon = info and info.icon or nil,
+                maxRank = info and info.maxRank or nil,
+            }
+        elseif type(entry) == "string" then
+            local key = ns.Norm(entry)
+            if key then
+                local last = out[#out]
+                if last and last.key == key then
+                    last.points = last.points + 1
+                else
+                    local info = byKey[key]
+                    out[#out + 1] = {
+                        step = #out + 1,
+                        name = (info and info.name) or entry,
+                        key = key,
+                        points = 1,
+                        tree = info and info.tree or nil,
+                        tier = info and info.tier or nil,
+                        column = info and info.column or nil,
+                        icon = info and info.icon or nil,
+                        maxRank = info and info.maxRank or nil,
+                    }
+                end
+            end
+        end
+    end
+    return out
 end
 
 local function Plans()
@@ -1135,11 +1487,10 @@ end
 
 -- Midnight reports the real pool on the trait tree. quantity is still available.
 local function CurrencyBudget()
-    if not (C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_Traits and C_Traits.GetConfigInfo and C_Traits.GetTreeCurrencyInfo) then
+    if not (C_Traits and C_Traits.GetConfigInfo and C_Traits.GetTreeCurrencyInfo) then
         return nil
     end
-    local ok, configId = ns.Call(C_ClassTalents.GetActiveConfigID)
-    configId = ok and ns.V(configId) or nil
+    local configId = ActiveConfigId()
     if not configId then return nil end
     local infoOk, info = ns.Call(C_Traits.GetConfigInfo, configId)
     if not infoOk or type(info) ~= "table" or not info.treeIDs then return nil end
@@ -1298,9 +1649,8 @@ end
 -- Midnight trait trees: PurchaseRank stages one rank, CommitConfig applies it.
 -- Classic: LearnTalent(tab, index). Returns true, or false with a message.
 local function LearnPick(pick)
-    if pick.nodeId and C_Traits and C_Traits.PurchaseRank and C_ClassTalents and C_ClassTalents.GetActiveConfigID then
-        local ok, configId = ns.Call(C_ClassTalents.GetActiveConfigID)
-        configId = ok and ns.V(configId) or nil
+    if pick.nodeId and C_Traits and C_Traits.PurchaseRank then
+        local configId = ActiveConfigId()
         if not configId then return false, "no active talent config" end
         local bought, success = ns.Call(C_Traits.PurchaseRank, configId, pick.nodeId)
         if not bought then return false, "PurchaseRank failed" end
