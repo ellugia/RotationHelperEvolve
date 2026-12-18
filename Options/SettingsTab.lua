@@ -1,11 +1,21 @@
 local _, ns = ...
 
--- Modern Forever Settings & HUD configuration panels with switches, sliders,
--- segmented controls, and colour swatches.
+-- Modern Forever Overview dashboard and unified Settings panel (HUD / Combat / Colors).
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local hudHost
+local CARD_FLAT = {
+    bgFile = WHITE,
+    edgeFile = WHITE,
+    tile = false,
+    edgeSize = 1,
+    insets = { left = 1, right = 1, top = 1, bottom = 1 },
+}
+
+local overviewHost
 local settingsHost
+local subTabButtons = {}
+local subTabPages = {}
+local activeSubTab = "hud"
 local refreshers = {}
 
 local PRESETS = {
@@ -39,8 +49,8 @@ end
 
 local function MakeScrollBody(host, scrollName, height)
     local scroll = CreateFrame("ScrollFrame", scrollName, host, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 6, -6)
-    scroll:SetPoint("BOTTOMRIGHT", -28, 34)
+    scroll:SetPoint("TOPLEFT", 6, -4)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 4)
     local content = CreateFrame("Frame", nil, scroll)
     content:SetHeight(height)
     scroll:SetScrollChild(content)
@@ -109,6 +119,19 @@ local function MakeSectionHeader(parent, x, y, width, text)
     return y - 24
 end
 
+local function MakeCardBox(parent, x, y, width, height, title)
+    local box = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    box:SetPoint("TOPLEFT", x, y)
+    box:SetSize(width, height)
+    if box.SetBackdrop then
+        box:SetBackdrop(CARD_FLAT)
+        box:SetBackdropColor(0.06, 0.06, 0.07, 0.72)
+        box:SetBackdropBorderColor(0.45, 0.37, 0.2, 0.55)
+    end
+    MakeSectionHeader(box, 14, -10, width - 28, title)
+    return box
+end
+
 local function MakeRowShell(parent, x, y, width, height, title, desc, clickable, rightReserve)
     local row = CreateFrame(clickable and "Button" or "Frame", nil, parent)
     row:SetPoint("TOPLEFT", x, y)
@@ -148,7 +171,7 @@ local function MakeRowShell(parent, x, y, width, height, title, desc, clickable,
 end
 
 local function MakeSwitchRow(parent, x, y, width, title, desc, getFn, setFn)
-    local h = (desc and desc ~= "") and 38 or 30
+    local h = (desc and desc ~= "") and 38 or 32
     local row = MakeRowShell(parent, x, y, width, h, title, desc, true, 60)
     local pill = CreateFrame("Frame", nil, row)
     pill:SetSize(42, 20)
@@ -247,15 +270,17 @@ local function MakeSliderRow(parent, x, y, width, title, desc, minV, maxV, step,
     return y - h - 2
 end
 
-local function MakeSegmentRow(parent, x, y, width, title, desc, opts, getFn, setFn)
-    local h = (desc and desc ~= "") and 38 or 30
-    local rightReserve = (#opts * 70) + 14
+local function MakeSegmentRow(parent, x, y, width, title, desc, opts, getFn, setFn, btnWidth)
+    local bw = btnWidth or 66
+    local step = bw + 4
+    local h = (desc and desc ~= "") and 38 or 32
+    local rightReserve = (#opts * step) + 12
     local row = MakeRowShell(parent, x, y, width, h, title, desc, false, rightReserve)
     local buttons = {}
     local rightAnchor = -4
     for i = #opts, 1, -1 do
         local optItem = opts[i]
-        local btn = ns.UIButton(row, optItem[2], 66, function()
+        local btn = ns.UIButton(row, optItem[2], bw, function()
             setFn(optItem[1])
             Apply()
         end)
@@ -263,7 +288,7 @@ local function MakeSegmentRow(parent, x, y, width, title, desc, opts, getFn, set
         btn:SetPoint("RIGHT", row, "RIGHT", rightAnchor, 0)
         btn.segVal = optItem[1]
         buttons[i] = btn
-        rightAnchor = rightAnchor - 70
+        rightAnchor = rightAnchor - step
     end
     refreshers[#refreshers + 1] = function()
         local cur = getFn()
@@ -273,13 +298,14 @@ local function MakeSegmentRow(parent, x, y, width, title, desc, opts, getFn, set
             ns.UIPaint(buttons[i], sel)
         end
     end
-    return y - h - 2
+    return y - h - 2, row
 end
 
-local function MakeColorCell(parent, x, y, width, kind, label)
+local function MakeColorCell(parent, x, y, width, kind, label, height)
+    local rowH = height or 28
     local row = CreateFrame("Frame", nil, parent)
     row:SetPoint("TOPLEFT", x, y)
-    row:SetSize(width, 26)
+    row:SetSize(width, rowH)
     local line = row:CreateTexture(nil, "BORDER")
     line:SetPoint("BOTTOMLEFT", 0, 0)
     line:SetPoint("BOTTOMRIGHT", 0, 0)
@@ -288,12 +314,12 @@ local function MakeColorCell(parent, x, y, width, kind, label)
 
     local lbl = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     lbl:SetPoint("LEFT", row, "LEFT", 2, 0)
-    lbl:SetWidth(math.max(60, width - 48))
+    lbl:SetWidth(math.max(60, width - 52))
     lbl:SetJustifyH("LEFT")
     lbl:SetText(label)
 
-    local swatch = ns.UIButton(row, "", 38, function() OpenPicker(kind) end)
-    swatch:SetHeight(18)
+    local swatch = ns.UIButton(row, "", 42, function() OpenPicker(kind) end)
+    swatch:SetHeight(20)
     swatch:SetPoint("RIGHT", row, "RIGHT", -2, 0)
     local tex = swatch:CreateTexture(nil, "ARTWORK")
     tex:SetPoint("TOPLEFT", 2, -2)
@@ -303,11 +329,41 @@ local function MakeColorCell(parent, x, y, width, kind, label)
         local c = ns.KindColor(kind)
         tex:SetColorTexture(c[1], c[2], c[3], 1)
     end
-    return y - 28
+    return y - rowH - 2
 end
 
 local function SettingBool(name)
     return ns.Setting(name) and true or false
+end
+
+local function MakeSummaryRow(parent, x, y, width, keyText, btnLabel, onClick)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetPoint("TOPLEFT", x, y)
+    row:SetSize(width, 32)
+    local line = row:CreateTexture(nil, "BORDER")
+    line:SetPoint("BOTTOMLEFT", 0, 0)
+    line:SetPoint("BOTTOMRIGHT", 0, 0)
+    line:SetHeight(1)
+    line:SetColorTexture(1, 1, 1, 0.06)
+
+    local keyLbl = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    keyLbl:SetPoint("LEFT", row, "LEFT", 2, 0)
+    keyLbl:SetWidth(76)
+    keyLbl:SetJustifyH("LEFT")
+    keyLbl:SetText(keyText)
+
+    local btnRight = 0
+    if btnLabel and onClick then
+        local btn = MakeButton(row, btnLabel, 74, 22, onClick)
+        btn:SetPoint("RIGHT", row, "RIGHT", -2, 0)
+        btnRight = -82
+    end
+
+    local valLbl = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    valLbl:SetPoint("LEFT", keyLbl, "RIGHT", 6, 0)
+    valLbl:SetPoint("RIGHT", row, "RIGHT", btnRight, 0)
+    valLbl:SetJustifyH("LEFT")
+    return valLbl, y - 34
 end
 
 function ns.RefreshSettingsPanel()
@@ -316,123 +372,154 @@ function ns.RefreshSettingsPanel()
     end
 end
 
-function ns.BuildHudPanel(parent)
-    if hudHost then return hudHost end
-    hudHost = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    hudHost:SetPoint("TOPLEFT", 12, -60)
-    hudHost:SetPoint("BOTTOMRIGHT", -12, 12)
-    ApplyInset(hudHost)
-    hudHost:Hide()
+function ns.ShowSettingsSubTab(key)
+    if key and subTabPages[key] then activeSubTab = key end
+    for k, page in pairs(subTabPages) do
+        if k == activeSubTab then page:Show() else page:Hide() end
+    end
+    for k, btn in pairs(subTabButtons) do
+        local sel = k == activeSubTab
+        btn.rhSelected = sel
+        ns.UIPaint(btn, sel)
+    end
+    ns.RefreshSettingsPanel()
+end
 
-    local content = MakeScrollBody(hudHost, "RotationHelperEvolveHudScroll", 500)
+function ns.BuildOverviewPanel(parent)
+    if overviewHost then return overviewHost end
+    overviewHost = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    overviewHost:SetPoint("TOPLEFT", 12, -60)
+    overviewHost:SetPoint("BOTTOMRIGHT", -12, 12)
+    ApplyInset(overviewHost)
+    overviewHost:Hide()
 
-    local lx, lw, ly = 14, 432, -8
-    ly = MakeSectionHeader(content, lx, ly, lw, "HUD Display & Sizing")
-    ly = MakeSwitchRow(content, lx, ly, lw, "Evolve 2-row HUD", "Centered 2-row HUD: Now on top, CDs/DoTs below.",
+    -- Hero Logo Banner centered inside Overview
+    local logo = overviewHost:CreateTexture(nil, "ARTWORK")
+    logo:SetTexture("Interface\\AddOns\\RotationHelperEvolve\\Textures\\logo")
+    logo:SetTexCoord(0, 1, 0, 171 / 256)
+    logo:SetSize(258, 86)
+    logo:SetPoint("TOP", overviewHost, "TOP", 0, -14)
+
+    local tagline = overviewHost:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    tagline:SetPoint("TOP", overviewHost, "TOP", 0, -102)
+    tagline:SetWidth(760)
+    tagline:SetJustifyH("CENTER")
+
+    local heroRule = overviewHost:CreateTexture(nil, "BORDER")
+    heroRule:SetPoint("TOPLEFT", overviewHost, "TOPLEFT", 24, -122)
+    heroRule:SetPoint("TOPRIGHT", overviewHost, "TOPRIGHT", -24, -122)
+    heroRule:SetHeight(1)
+    heroRule:SetColorTexture(0.8, 0.63, 0.3, 0.45)
+
+    -- Middle Row: Active Setup (left) + Combat Controls (right)
+    local setupCard = MakeCardBox(overviewHost, 24, -138, 416, 180, "Active Setup")
+    local sy = -36
+    local specVal
+    specVal, sy = MakeSummaryRow(setupCard, 14, sy, 388, "Spec")
+    local rotVal
+    rotVal, sy = MakeSummaryRow(setupCard, 14, sy, 388, "Rotation", "Change", function()
+        if ns.SelectOptionsTab then ns.SelectOptionsTab("rotation") end
+    end)
+    local planVal
+    planVal = MakeSummaryRow(setupCard, 14, sy, 388, "Talent Plan", "Talents", function()
+        local plan = ns.DefaultTalentPlan and ns.DefaultTalentPlan() or nil
+        if ns.SelectOptionsTab then ns.SelectOptionsTab("talents", plan and "plans" or "meta") end
+    end)
+
+    local metaShortcut = MakeButton(setupCard, "Browse Meta Builds", 148, 22, function()
+        if ns.SelectOptionsTab then ns.SelectOptionsTab("talents", "meta") end
+    end)
+    metaShortcut:SetPoint("BOTTOMLEFT", setupCard, "BOTTOMLEFT", 77, 11)
+    local sitShortcut = MakeButton(setupCard, "Situational", 104, 22, function()
+        if ns.SelectOptionsTab then ns.SelectOptionsTab("situation") end
+    end)
+    sitShortcut:SetPoint("LEFT", metaShortcut, "RIGHT", 10, 0)
+
+    local combatCard = MakeCardBox(overviewHost, 456, -138, 416, 180, "Combat Controls")
+    local cy = -36
+    cy = MakeSegmentRow(combatCard, 14, cy, 388, "AoE Mode", nil,
+        { { "auto", "Auto" }, { "on", "On" }, { "off", "Off" } },
+        function() return (ns.char and ns.char.aoe) or "auto" end,
+        function(v)
+            if ns.char then ns.char.aoe = v end
+        end,
+        52)
+    for i = 1, #ns.TOGGLE_NAMES do
+        local name = ns.TOGGLE_NAMES[i]
+        cy = MakeSwitchRow(combatCard, 14, cy, 388, ns.TOGGLE_LABEL[name] or name, nil,
+            function() return ns.char and ns.char.toggles and ns.char.toggles[name] ~= false end,
+            function() ns.FlipToggle(name) end)
+    end
+
+    -- Bottom Row: HUD Quick Actions (full width)
+    local hudCard = MakeCardBox(overviewHost, 24, -334, 848, 124, "HUD Quick Actions")
+    local hy = -36
+    hy = MakeSwitchRow(hudCard, 14, hy, 410, "Evolve 2-row HUD", "Centered 2-row HUD: Now on top, CDs/DoTs below.",
         function() return ns.Setting("bars") ~= false end,
         function(v) ns.SetSetting("bars", v) end)
-    ly = MakeSwitchRow(content, lx, ly, lw, "Only in combat or with target", "Hide out of combat unless buff missing or enemy targeted.",
+    MakeSwitchRow(hudCard, 14, hy, 410, "Only in combat or with target", "Hide out of combat unless buff missing or enemy targeted.",
         function() return ns.Setting("barsCombatOnly") ~= false end,
         function(v) ns.SetSetting("barsCombatOnly", v) end)
-    ly = MakeSwitchRow(content, lx, ly, lw, "Lock HUD position", "Unlock to show grid, preview tiles, and drag.",
-        function() return SettingBool("locked") end,
-        function(v) ns.SetSetting("locked", v) end)
-    ly = MakeSliderRow(content, lx, ly, lw, "Top row icon size", "Top row icons (urgent alerts + primary picks).",
-        32, 72, 2, function(v) return string.format("%d px", v) end,
-        function() return tonumber(ns.Setting("nowIconSize")) or 52 end,
-        function(v) ns.SetSetting("nowIconSize", v) end)
-    ly = MakeSliderRow(content, lx, ly, lw, "Bottom row icon size", "Cooldowns & DoTs row icon size.",
-        28, 64, 2, function(v) return string.format("%d px", v) end,
-        function() return tonumber(ns.Setting("cdIconSize")) or 44 end,
-        function(v) ns.SetSetting("cdIconSize", v) end)
-    ly = MakeSliderRow(content, lx, ly, lw, "Bottom row max icons", "Maximum Cooldowns / DoTs shown below.",
-        3, 7, 1, function(v) return string.format("%d", v) end,
-        function() return tonumber(ns.Setting("barCount")) or 5 end,
-        function(v) ns.SetSetting("barCount", v) end)
-    ly = MakeSliderRow(content, lx, ly, lw, "CD start opacity", "Bottom icon opacity at 0% (timers stay 100%).",
-        15, 100, 5, function(v) return string.format("%d%%", v) end,
-        function() return math.floor(((tonumber(ns.Setting("barsMinAlpha")) or 0.30) * 100) + 0.5) end,
-        function(v) ns.SetSetting("barsMinAlpha", v / 100) end)
-    ly = MakeSliderRow(content, lx, ly, lw, "HUD background", "Dark backdrop behind the 2-row HUD.",
-        0, 80, 5, function(v) return v <= 0 and "Off" or string.format("%d%%", v) end,
-        function()
-            local cur = tonumber(ns.Setting("barsBgAlpha"))
-            return cur and math.floor(cur * 100 + 0.5) or 0
-        end,
-        function(v) ns.SetSetting("barsBgAlpha", v / 100) end)
-    ly = MakeSliderRow(content, lx, ly, lw, "Unlock grid snap", "Magnetic grid spacing (hold Shift for free).",
-        0, 64, 8, function(v) return v <= 0 and "Off" or string.format("%d px", v) end,
-        function()
-            local cur = tonumber(ns.Setting("barsGridStep"))
-            return cur ~= nil and cur or 32
-        end,
-        function(v) ns.SetSetting("barsGridStep", v) end)
 
-    local rx, rw, ry = 464, 386, -8
-    ry = MakeSectionHeader(content, rx, ry, rw, "Icons & Keybinds")
-    ry = MakeSwitchRow(content, rx, ry, rw, "Key on icons", "Show action bar keybind pill on tiles.",
-        function() return ns.Setting("keybindText") ~= false end,
-        function(v) ns.SetSetting("keybindText", v) end)
-    ry = MakeSegmentRow(content, rx, ry, rw, "Keybind position", "Placement on the top row icons.",
-        { { "bottom", "Bottom" }, { "center", "Center" } },
-        function() return ns.Setting("barsKeyPos") == "center" and "center" or "bottom" end,
-        function(v) ns.SetSetting("barsKeyPos", v) end)
-    ry = MakeSwitchRow(content, rx, ry, rw, "Second spell", "Show the spell after the primary pick.",
-        function() return ns.Setting("showSecond") ~= false end,
-        function(v) ns.SetSetting("showSecond", v) end)
-    ry = MakeSwitchRow(content, rx, ry, rw, "Situational icons", "Interrupt, shield, dispel, root, buff, stance.",
-        function() return ns.Setting("showExtras") ~= false end,
-        function(v) ns.SetSetting("showExtras", v) end)
-    ry = MakeSwitchRow(content, rx, ry, rw, "Spell name", "Caption under the top recommendation.",
-        function() return ns.Setting("showText") ~= false end,
-        function(v) ns.SetSetting("showText", v) end)
+    local actionsCap = hudCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    actionsCap:SetPoint("TOPLEFT", hudCard, "TOPLEFT", 452, -52)
+    actionsCap:SetText("Quick layout actions")
 
-    ry = ry - 6
-    ry = MakeSectionHeader(content, rx, ry, rw, "Quick Actions")
-    local previewBtn = MakeButton(content, "Preview 12s", 124, 24, function()
+    local previewBtn = MakeButton(hudCard, "Preview 12s", 118, 24, function()
         local on = ns.BarsPreview and ns.BarsPreview() or false
         ns.Print(on and "Preview for 12 seconds. Click Preview again to stop." or "Preview off.")
     end)
-    previewBtn:SetPoint("TOPLEFT", rx, ry)
-    local unlockBtn = MakeButton(content, "Unlock / Lock", 124, 24, function()
+    previewBtn:SetPoint("TOPLEFT", hudCard, "TOPLEFT", 452, -72)
+
+    local moveHudBtn = MakeButton(hudCard, "Unlock HUD", 118, 24, function()
         ns.SetSetting("locked", not ns.Setting("locked"))
         Apply()
     end)
-    unlockBtn:SetPoint("LEFT", previewBtn, "RIGHT", 6, 0)
-    local resetPosBtn = MakeButton(content, "Reset HUD pos", 124, 24, function()
-        if ns.BarsResetPosition then ns.BarsResetPosition() end
-    end)
-    resetPosBtn:SetPoint("LEFT", unlockBtn, "RIGHT", 6, 0)
+    moveHudBtn:SetPoint("LEFT", previewBtn, "RIGHT", 8, 0)
 
-    ry = ry - 34
-    ry = MakeSectionHeader(content, rx, ry, rw, "Highlight Colors")
-    local colW, colGap = 187, 12
-    local leftY, rightY = ry, ry
-    for i = 1, #ns.COLOR_KINDS do
-        local entry = ns.COLOR_KINDS[i]
-        if i % 2 == 1 then
-            leftY = MakeColorCell(content, rx, leftY, colW, entry[1], entry[2])
+    local hudSettingsBtn = MakeButton(hudCard, "HUD Settings", 124, 24, function()
+        if ns.SelectOptionsTab then ns.SelectOptionsTab("settings", nil, "hud") end
+    end)
+    hudSettingsBtn:SetPoint("LEFT", moveHudBtn, "RIGHT", 8, 0)
+
+    refreshers[#refreshers + 1] = function()
+        local class = ns.Class and ns.Class() or ""
+        local className = (ns.CLASS_NAMES and ns.CLASS_NAMES[class]) or class
+        local slot = ns.ActiveSpecSlot and ns.ActiveSpecSlot() or ""
+        local specLabel = (ns.SpecSlotLabel and slot ~= "" and ns.SpecSlotLabel(slot))
+            or (ns.SPEC_NAMES and ns.Spec and ns.SPEC_NAMES[ns.Spec()])
+            or "Spec"
+        local pts = ns.PointText and ns.PointText() or "0/0/0"
+        tagline:SetText(string.format("%s · %s (%s)", className, specLabel, pts))
+        specVal:SetText(string.format("%s · %s", specLabel, pts))
+
+        local rotLabel = (ns.ActiveRotationLabel and ns.ActiveRotationLabel())
+            or (ns.ActiveRotation and ns.ActiveRotation())
+            or "None"
+        rotVal:SetText(rotLabel)
+
+        local plan = ns.DefaultTalentPlan and ns.DefaultTalentPlan() or nil
+        if plan then
+            local used = ns.TalentPlanPoints and ns.TalentPlanPoints(plan) or 0
+            local cap = (ns.TalentPointLimit and ns.TalentPointLimit()) or 51
+            planVal:SetText(string.format("%s (%d / %d)", plan.name or "My talents", used, cap))
+            planVal:SetTextColor(1, 0.92, 0.72)
         else
-            rightY = MakeColorCell(content, rx + colW + colGap, rightY, colW, entry[1], entry[2])
+            planVal:SetText("None selected")
+            planVal:SetTextColor(0.62, 0.62, 0.66)
         end
+
+        moveHudBtn:SetText(SettingBool("locked") and "Unlock HUD" or "Lock HUD")
     end
-    ry = math.min(leftY, rightY)
-    local resetColors = MakeButton(content, "Reset colors", 120, 22, function()
-        ns.ResetKindColors()
-        Apply()
-    end)
-    resetColors:SetPoint("TOPLEFT", rx, ry - 6)
 
-    content:SetHeight(math.max(500, math.abs(ly) + 12, math.abs(ry) + 38))
-
-    local note = hudHost:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    note:SetPoint("BOTTOMLEFT", 14, 10)
-    note:SetPoint("BOTTOMRIGHT", -14, 10)
-    note:SetJustifyH("LEFT")
-    note:SetText("Right-click the minimap button to quickly unlock/lock and place the HUD. Hold Shift while dragging for free placement.")
+    local note = overviewHost:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    note:SetPoint("BOTTOMLEFT", 24, 14)
+    note:SetPoint("BOTTOMRIGHT", -24, 14)
+    note:SetJustifyH("CENTER")
+    note:SetText("Right-click the minimap button anytime to unlock/lock and drag the HUD. Hold Shift while dragging for free placement.")
 
     ns.RefreshSettingsPanel()
-    return hudHost
+    return overviewHost
 end
 
 function ns.BuildSettingsPanel(parent)
@@ -443,52 +530,207 @@ function ns.BuildSettingsPanel(parent)
     ApplyInset(settingsHost)
     settingsHost:Hide()
 
-    local content = MakeScrollBody(settingsHost, "RotationHelperEvolveSettingsScroll", 500)
+    local subDefs = {
+        { key = "hud", label = "HUD" },
+        { key = "combat", label = "Combat" },
+        { key = "colors", label = "Colors" },
+    }
+    local prevBtn
+    for i = 1, #subDefs do
+        local def = subDefs[i]
+        local btn = ns.UIButton(settingsHost, def.label, 116, function()
+            ns.ShowSettingsSubTab(def.key)
+        end)
+        btn:SetHeight(24)
+        if not prevBtn then
+            btn:SetPoint("TOPLEFT", settingsHost, "TOPLEFT", 14, -10)
+        else
+            btn:SetPoint("LEFT", prevBtn, "RIGHT", 6, 0)
+        end
+        subTabButtons[def.key] = btn
+        prevBtn = btn
+    end
 
-    local lx, lw, ly = 14, 432, -8
-    ly = MakeSectionHeader(content, lx, ly, lw, "Combat Engine")
+    local subRule = settingsHost:CreateTexture(nil, "BORDER")
+    subRule:SetPoint("TOPLEFT", settingsHost, "TOPLEFT", 14, -40)
+    subRule:SetPoint("TOPRIGHT", settingsHost, "TOPRIGHT", -14, -40)
+    subRule:SetHeight(1)
+    subRule:SetColorTexture(0.8, 0.63, 0.3, 0.55)
+
+    local function MakeSubPage(key)
+        local page = CreateFrame("Frame", nil, settingsHost)
+        page:SetPoint("TOPLEFT", settingsHost, "TOPLEFT", 0, -44)
+        page:SetPoint("BOTTOMRIGHT", settingsHost, "BOTTOMRIGHT", 0, 28)
+        page:Hide()
+        subTabPages[key] = page
+        return page
+    end
+
+    -- Sub-tab 1: HUD
+    local hudPage = MakeSubPage("hud")
+    local hudContent = MakeScrollBody(hudPage, "RotationHelperEvolveHudScroll", 480)
+    local lx, lw, ly = 14, 424, -8
+    ly = MakeSectionHeader(hudContent, lx, ly, lw, "HUD Display & Sizing")
+    ly = MakeSwitchRow(hudContent, lx, ly, lw, "Evolve 2-row HUD", "Centered 2-row HUD: Now on top, CDs/DoTs below.",
+        function() return ns.Setting("bars") ~= false end,
+        function(v) ns.SetSetting("bars", v) end)
+    ly = MakeSwitchRow(hudContent, lx, ly, lw, "Only in combat or with target", "Hide out of combat unless buff missing or enemy targeted.",
+        function() return ns.Setting("barsCombatOnly") ~= false end,
+        function(v) ns.SetSetting("barsCombatOnly", v) end)
+    ly = MakeSliderRow(hudContent, lx, ly, lw, "Top row icon size", "Top row icons (urgent alerts + primary picks).",
+        32, 72, 2, function(v) return string.format("%d px", v) end,
+        function() return tonumber(ns.Setting("nowIconSize")) or 52 end,
+        function(v) ns.SetSetting("nowIconSize", v) end)
+    ly = MakeSliderRow(hudContent, lx, ly, lw, "Bottom row icon size", "Cooldowns & DoTs row icon size.",
+        28, 64, 2, function(v) return string.format("%d px", v) end,
+        function() return tonumber(ns.Setting("cdIconSize")) or 44 end,
+        function(v) ns.SetSetting("cdIconSize", v) end)
+    ly = MakeSliderRow(hudContent, lx, ly, lw, "Bottom row max icons", "Maximum Cooldowns / DoTs shown below.",
+        3, 7, 1, function(v) return string.format("%d", v) end,
+        function() return tonumber(ns.Setting("barCount")) or 5 end,
+        function(v) ns.SetSetting("barCount", v) end)
+    ly = MakeSliderRow(hudContent, lx, ly, lw, "CD start opacity", "Bottom icon opacity at 0% (timers stay 100%).",
+        15, 100, 5, function(v) return string.format("%d%%", v) end,
+        function() return math.floor(((tonumber(ns.Setting("barsMinAlpha")) or 0.30) * 100) + 0.5) end,
+        function(v) ns.SetSetting("barsMinAlpha", v / 100) end)
+    ly = MakeSliderRow(hudContent, lx, ly, lw, "HUD background", "Dark backdrop behind the 2-row HUD.",
+        0, 80, 5, function(v) return v <= 0 and "Off" or string.format("%d%%", v) end,
+        function()
+            local cur = tonumber(ns.Setting("barsBgAlpha"))
+            return cur and math.floor(cur * 100 + 0.5) or 0
+        end,
+        function(v) ns.SetSetting("barsBgAlpha", v / 100) end)
+    ly = MakeSliderRow(hudContent, lx, ly, lw, "Unlock grid snap", "Magnetic grid spacing (hold Shift for free).",
+        0, 64, 8, function(v) return v <= 0 and "Off" or string.format("%d px", v) end,
+        function()
+            local cur = tonumber(ns.Setting("barsGridStep"))
+            return cur ~= nil and cur or 32
+        end,
+        function(v) ns.SetSetting("barsGridStep", v) end)
+
+    local rx, rw, ry = 454, 396, -8
+    ry = MakeSectionHeader(hudContent, rx, ry, rw, "Icons & Keybinds")
+    ry = MakeSwitchRow(hudContent, rx, ry, rw, "Key on icons", "Show action bar keybind pill on tiles.",
+        function() return ns.Setting("keybindText") ~= false end,
+        function(v) ns.SetSetting("keybindText", v) end)
+    ry = MakeSegmentRow(hudContent, rx, ry, rw, "Keybind position", "Placement on the top row icons.",
+        { { "bottom", "Bottom" }, { "center", "Center" } },
+        function() return ns.Setting("barsKeyPos") == "center" and "center" or "bottom" end,
+        function(v) ns.SetSetting("barsKeyPos", v) end)
+    ry = MakeSwitchRow(hudContent, rx, ry, rw, "Second spell", "Show the spell after the primary pick.",
+        function() return ns.Setting("showSecond") ~= false end,
+        function(v) ns.SetSetting("showSecond", v) end)
+    ry = MakeSwitchRow(hudContent, rx, ry, rw, "Situational icons", "Interrupt, shield, dispel, root, buff, stance.",
+        function() return ns.Setting("showExtras") ~= false end,
+        function(v) ns.SetSetting("showExtras", v) end)
+    ry = MakeSwitchRow(hudContent, rx, ry, rw, "Spell name", "Caption under the top recommendation.",
+        function() return ns.Setting("showText") ~= false end,
+        function(v) ns.SetSetting("showText", v) end)
+
+    ry = ry - 10
+    ry = MakeSectionHeader(hudContent, rx, ry, rw, "Position & Preview")
+    local previewBtn = MakeButton(hudContent, "Preview 12s", 126, 24, function()
+        local on = ns.BarsPreview and ns.BarsPreview() or false
+        ns.Print(on and "Preview for 12 seconds. Click Preview again to stop." or "Preview off.")
+    end)
+    previewBtn:SetPoint("TOPLEFT", rx, ry)
+    local unlockBtn = MakeButton(hudContent, "Unlock / Lock", 126, 24, function()
+        ns.SetSetting("locked", not ns.Setting("locked"))
+        Apply()
+    end)
+    unlockBtn:SetPoint("LEFT", previewBtn, "RIGHT", 6, 0)
+    local resetPosBtn = MakeButton(hudContent, "Reset HUD pos", 126, 24, function()
+        if ns.BarsResetPosition then ns.BarsResetPosition() end
+    end)
+    resetPosBtn:SetPoint("LEFT", unlockBtn, "RIGHT", 6, 0)
+
+    ry = ry - 36
+    ry = MakeSectionHeader(hudContent, rx, ry, rw, "Debug")
+    ry = MakeSwitchRow(hudContent, rx, ry, rw, "Debug mode", "Record combat trace & show floating Mark / Report buttons.",
+        function() return SettingBool("debugMode") end,
+        function(v)
+            ns.SetSetting("debugMode", v)
+            if ns.ApplyDebugMode then ns.ApplyDebugMode() end
+        end)
+    local debugBufRow
+    ry, debugBufRow = MakeSegmentRow(hudContent, rx, ry, rw, "Buffer window", "Minutes of combat events kept in memory.",
+        { { 1, "1m" }, { 3, "3m" }, { 5, "5m" } },
+        function() return tonumber(ns.Setting("debugMinutes")) or 3 end,
+        function(v) ns.SetSetting("debugMinutes", v) end,
+        52)
+    refreshers[#refreshers + 1] = function()
+        if debugBufRow then
+            if SettingBool("debugMode") then debugBufRow:Show() else debugBufRow:Hide() end
+        end
+    end
+    hudContent:SetHeight(math.max(460, math.abs(ly) + 16, math.abs(ry) + 20))
+
+    -- Sub-tab 2: Combat
+    local combatPage = MakeSubPage("combat")
+    local clx, clw, cly = 14, 424, -8
+    cly = MakeSectionHeader(combatPage, clx, cly, clw, "Combat Engine")
     for i = 1, #ns.TOGGLE_NAMES do
         local name = ns.TOGGLE_NAMES[i]
-        ly = MakeSwitchRow(content, lx, ly, lw, ns.TOGGLE_LABEL[name], nil,
+        cly = MakeSwitchRow(combatPage, clx, cly, clw, ns.TOGGLE_LABEL[name] or name, nil,
             function() return ns.char and ns.char.toggles and ns.char.toggles[name] ~= false end,
             function() ns.FlipToggle(name) end)
     end
-    ly = MakeSliderRow(content, lx, ly, lw, "AoE enemy threshold", "Switch to AoE at this enemy count.",
+    cly = MakeSliderRow(combatPage, clx, cly, clw, "AoE enemy threshold", "Switch to AoE at this enemy count.",
         2, 6, 1, function(v) return string.format("%d mobs", v) end,
         function() return tonumber(ns.Setting("aoeAt")) or 3 end,
         function(v) ns.SetSetting("aoeAt", v) end)
-    ly = MakeSliderRow(content, lx, ly, lw, "Interrupt timing window", "Alert when cast remaining is at or below this.",
+    cly = MakeSliderRow(combatPage, clx, cly, clw, "Interrupt timing window", "Alert when cast remaining is at or below this.",
         0.25, 3.0, 0.25, function(v) return string.format("%g s", v) end,
         function() return tonumber(ns.Setting("interruptTiming")) or 3 end,
         function(v) ns.SetSetting("interruptTiming", v) end)
-    ly = MakeSwitchRow(content, lx, ly, lw, "Skip immune spells", "Skip spells the target is immune to.",
+    MakeSwitchRow(combatPage, clx, cly, clw, "Skip immune spells", "Skip spells the target is immune to.",
         function() return ns.SkipImmune() end,
         function(v) ns.SetSetting("skipImmune", v) end)
 
-    local rx, rw, ry = 464, 386, -8
-    ry = MakeSectionHeader(content, rx, ry, rw, "Action Bars & Integration")
-    ry = MakeSwitchRow(content, rx, ry, rw, "Action bar button glows", "Highlight recommended spells on your action bars.",
+    local crx, crw, cry = 454, 396, -8
+    cry = MakeSectionHeader(combatPage, crx, cry, crw, "Action Bars & Integration")
+    cry = MakeSwitchRow(combatPage, crx, cry, crw, "Action bar button glows", "Highlight recommended spells on your action bars.",
         function() return ns.Setting("barGlow") ~= false end,
         function(v) ns.SetSetting("barGlow", v) end)
-    ry = MakeSwitchRow(content, rx, ry, rw, "Talent window leveling helper (N)", "Shows next planned talent & glow on N while points are unspent.",
+    cry = MakeSwitchRow(combatPage, crx, cry, crw, "Talent window leveling helper (N)", "Shows next planned talent & glow on N while points are unspent.",
         function() return ns.Setting("talentHelper") ~= false end,
         function(v)
             ns.SetSetting("talentHelper", v)
             if ns.RefreshTalentWindow then ns.RefreshTalentWindow() end
         end)
 
-    ry = ry - 10
-    ry = MakeSectionHeader(content, rx, ry, rw, "Utilities")
-    local resetHud = MakeButton(content, "Reset HUD pos", 128, 24, function()
-        if ns.BarsResetPosition then ns.BarsResetPosition() end
-    end)
-    resetHud:SetPoint("TOPLEFT", rx, ry)
-    local testGlow = MakeButton(content, "Test bar glow", 128, 24, function()
+    cry = cry - 12
+    cry = MakeSectionHeader(combatPage, crx, cry, crw, "Tools")
+    local testGlow = MakeButton(combatPage, "Test bar glow", 132, 24, function()
         if ns.TestGlows then ns.TestGlows() end
     end)
-    testGlow:SetPoint("LEFT", resetHud, "RIGHT", 6, 0)
+    testGlow:SetPoint("TOPLEFT", crx, cry)
 
-    content:SetHeight(math.max(500, math.abs(ly) + 20, math.abs(ry) + 50))
+    -- Sub-tab 3: Colors
+    local colorsPage = MakeSubPage("colors")
+    local klx, klw, kly = 14, 836, -8
+    kly = MakeSectionHeader(colorsPage, klx, kly, klw, "Highlight Colors")
+    local colorDesc = colorsPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    colorDesc:SetPoint("TOPLEFT", klx, kly)
+    colorDesc:SetText("Click any swatch to customize HUD and action bar highlight colors.")
+    kly = kly - 22
+
+    local colW, colGap = 396, 44
+    local leftY, rightY = kly, kly
+    for i = 1, #ns.COLOR_KINDS do
+        local entry = ns.COLOR_KINDS[i]
+        if i % 2 == 1 then
+            leftY = MakeColorCell(colorsPage, klx, leftY, colW, entry[1], entry[2], 30)
+        else
+            rightY = MakeColorCell(colorsPage, klx + colW + colGap, rightY, colW, entry[1], entry[2], 30)
+        end
+    end
+    local resetY = math.min(leftY, rightY) - 10
+    local resetColors = MakeButton(colorsPage, "Reset colors", 128, 24, function()
+        ns.ResetKindColors()
+        Apply()
+    end)
+    resetColors:SetPoint("TOPLEFT", klx, resetY)
 
     local note = settingsHost:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     note:SetPoint("BOTTOMLEFT", 14, 10)
@@ -496,6 +738,6 @@ function ns.BuildSettingsPanel(parent)
     note:SetJustifyH("LEFT")
     note:SetText("Slash commands: /rhe, /rhe options, /rhe hud, /rhe lock, /rhe aoe, /rhe status, /rhe power.")
 
-    ns.RefreshSettingsPanel()
+    ns.ShowSettingsSubTab(activeSubTab)
     return settingsHost
 end

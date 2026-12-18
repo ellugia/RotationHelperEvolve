@@ -9,6 +9,7 @@
 ## DefaultState: enabled
 
 Core\Core.lua
+Core\DebugTrace.lua
 Data\SpellData.lua
 Data\Rotations.lua
 Data\Mobs.lua

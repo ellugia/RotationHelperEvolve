@@ -128,6 +128,9 @@ local SETTING_DEFAULTS = {
     skipImmune = true,
     keybindText = true,
     talentHelper = true,
+    debugMode = false,
+    debugMinutes = 3,
+    debugPoint = { "CENTER", "CENTER", 0, 140 },
     colors = {},
 }
 for i = 1, #ns.COLOR_KINDS do
@@ -295,20 +298,26 @@ local function UnitGuidIfMatch(unit, wantNorm)
     return nil
 end
 
-local function ResolveCastTargetGuid(targetName)
+local function NormalizeTargetName(targetName)
     local raw = ns.V(targetName)
-    local wantNorm = type(raw) == "string" and raw ~= "" and (ns.Norm(raw:gsub("%-.*$", "")) or ns.Norm(raw)) or nil
-    if wantNorm then
-        local units = { "target", "mouseover", "focus" }
-        for i = 1, #units do
-            local guid = UnitGuidIfMatch(units[i], wantNorm)
-            if guid then return guid end
-        end
-    end
-    return UnitGuidIfMatch("target", nil)
+    if type(raw) ~= "string" or raw == "" then return nil end
+    return ns.Norm(raw:gsub("%-.*$", "")) or ns.Norm(raw)
 end
 
-function ns.RememberCast(spellId, targetGuid)
+local function ResolveCastTargetGuid(targetName)
+    local wantNorm = NormalizeTargetName(targetName)
+    if wantNorm then
+        local units = { "target", "softenemy", "mouseover", "focus", "softfriend" }
+        for i = 1, #units do
+            local guid = UnitGuidIfMatch(units[i], wantNorm)
+            if guid then return guid, wantNorm end
+        end
+        return UnitGuidIfMatch("target", nil), wantNorm
+    end
+    return UnitGuidIfMatch("target", nil) or UnitGuidIfMatch("softenemy", nil), nil
+end
+
+function ns.RememberCast(spellId, targetGuid, targetNameNorm)
     spellId = ns.V(spellId)
     if type(spellId) ~= "number" or spellId <= 0 then return end
     -- The same cast can arrive twice when both the general event and the
@@ -341,7 +350,7 @@ function ns.RememberCast(spellId, targetGuid)
                 end
             end
         end
-        if ns.RememberDebuff then ns.RememberDebuff(key, targetGuid) end
+        if ns.RememberDebuff then ns.RememberDebuff(key, targetGuid, targetNameNorm) end
         if key == "Conflagrate" and ns.HandleConflagrate then ns.HandleConflagrate(spellId, targetGuid) end
         if key == "Swift Judgement" and ns.ClearLocalCooldown and ns.Resolve then
             local jId = ns.Resolve("Judgement")
@@ -452,6 +461,7 @@ local function OnEvent(_, event, ...)
         if ns.RefreshSpec then ns.RefreshSpec() end
         if ns.ScanBars then ns.ScanBars() end
         if ns.BuildUI then ns.BuildUI() end
+        if ns.ApplyDebugMode then ns.ApplyDebugMode() end
         C_Timer.After(1.5, function()
             if ns.RebuildSpellBook then ns.RebuildSpellBook() end
             if ns.ScanBars then ns.ScanBars(true) end
@@ -508,6 +518,7 @@ local function OnEvent(_, event, ...)
     if event == "PLAYER_TARGET_CHANGED" or event == "UNIT_AURA" then
         if event == "PLAYER_TARGET_CHANGED" then
             ns.state.targetKick = nil
+            if ns.AdoptOrphanDebuffs then ns.AdoptOrphanDebuffs() end
             if ns.InvalidateEnemies then ns.InvalidateEnemies() end
         end
         if ns.InvalidateAuras then ns.InvalidateAuras() end
@@ -520,16 +531,14 @@ local function OnEvent(_, event, ...)
     if event == "UNIT_SPELLCAST_SENT" then
         local unit, targetName, castGUID, spellID = ...
         if unit ~= "player" then return end
-        local guid = ResolveCastTargetGuid(targetName)
-        if guid then
-            local cid = ns.V(castGUID)
-            local now = GetTime()
-            if type(cid) == "string" and cid ~= "" then
-                ns.state.castTargets = ns.state.castTargets or {}
-                ns.state.castTargets[cid] = { guid = guid, at = now }
-            end
-            ns.state.lastCastTarget = { guid = guid, spellId = ns.V(spellID), at = now }
+        local guid, nameNorm = ResolveCastTargetGuid(targetName)
+        local cid = ns.V(castGUID)
+        local now = GetTime()
+        if type(cid) == "string" and cid ~= "" then
+            ns.state.castTargets = ns.state.castTargets or {}
+            ns.state.castTargets[cid] = { guid = guid, nameNorm = nameNorm, at = now }
         end
+        ns.state.lastCastTarget = { guid = guid, nameNorm = nameNorm, spellId = ns.V(spellID), at = now }
         return
     end
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -537,15 +546,17 @@ local function OnEvent(_, event, ...)
         if unit == "player" then
             local spellId = ns.CastSpellId(select(2, ...))
             local cid = ns.V(select(2, ...))
-            local targetGuid
+            local targetGuid, targetNameNorm
             if type(cid) == "string" and ns.state.castTargets and ns.state.castTargets[cid] then
                 targetGuid = ns.state.castTargets[cid].guid
+                targetNameNorm = ns.state.castTargets[cid].nameNorm
                 ns.state.castTargets[cid] = nil
             elseif ns.state.lastCastTarget and ns.state.lastCastTarget.spellId == spellId
                 and (GetTime() - (ns.state.lastCastTarget.at or 0)) <= 6 then
                 targetGuid = ns.state.lastCastTarget.guid
+                targetNameNorm = ns.state.lastCastTarget.nameNorm
             end
-            ns.RememberCast(spellId, targetGuid)
+            ns.RememberCast(spellId, targetGuid, targetNameNorm)
         end
         return
     end
@@ -729,6 +740,25 @@ SlashCmdList.ROTATIONHELPEREVOLVE = function(msg)
         if ns.PrintImmuneCheck then ns.PrintImmuneCheck(rest) else ns.Print("The addon is still loading.") end
     elseif cmd == "talents" or cmd == "talent" then
         if ns.PrintTalentCheck then ns.PrintTalentCheck() else ns.Print("The addon is still loading.") end
+    elseif cmd == "debug" then
+        local on = not ns.Setting("debugMode")
+        ns.SetSetting("debugMode", on)
+        if ns.ApplyDebugMode then ns.ApplyDebugMode() end
+        if ns.RefreshSettingsPanel then ns.RefreshSettingsPanel() end
+        ns.Print(on and "Debug mode on. Mark and Report buttons shown." or "Debug mode off.")
+    elseif cmd == "mark" then
+        if ns.DebugMark then ns.DebugMark(rest) else ns.Print("The addon is still loading.") end
+    elseif cmd == "report" or cmd == "trace" then
+        local sub = (rest or ""):lower()
+        if sub == "save" then
+            if ns.SaveDebugReport then ns.SaveDebugReport() end
+        elseif sub == "clear" then
+            if ns.ClearDebugTrace then ns.ClearDebugTrace() end
+        elseif ns.ShowDebugReport then
+            ns.ShowDebugReport()
+        else
+            ns.Print("The addon is still loading.")
+        end
     elseif cmd == "test" then
         ns.Print("Glow test: command received.")
         if not ns.TestGlows then
@@ -738,7 +768,7 @@ SlashCmdList.ROTATIONHELPEREVOLVE = function(msg)
             if not okTest then ns.Print("Glow test error: " .. tostring(err)) end
         end
     else
-        ns.Print("Commands: /rhe, /rhe options, /rhe hud, /rhe bars, /rhe test, /rhe aoe, /rhe role, /rhe builds, /rhe lock, /rhe bind, /rhe status, /rhe power, /rhe overlay, /rhe range, /rhe enemies, /rhe immune, /rhe talents")
+        ns.Print("Commands: /rhe, /rhe options, /rhe hud, /rhe bars, /rhe test, /rhe aoe, /rhe role, /rhe builds, /rhe lock, /rhe bind, /rhe status, /rhe power, /rhe overlay, /rhe range, /rhe enemies, /rhe immune, /rhe talents, /rhe debug, /rhe mark, /rhe report")
         ns.Print("Unknown spell: hover its icon in the spellbook and type /rhe bind English Name")
     end
 end

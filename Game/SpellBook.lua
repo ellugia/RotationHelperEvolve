@@ -1213,7 +1213,7 @@ local function TargetGuidNow()
 end
 
 -- A successful cast is treated as a landed debuff. Combat cannot confirm it.
-function ns.RememberDebuff(key, targetGuid)
+function ns.RememberDebuff(key, targetGuid, targetNameNorm)
     local applied = (ns.SPELL_APPLIES and ns.SPELL_APPLIES[key]) or key
     if key == "Judgement" then
         local seal = ns.BuffRemain and ns.BuffRemain("Seal of the Crusader")
@@ -1288,6 +1288,86 @@ function ns.RememberDebuff(key, targetGuid)
         end
     end
     ns.state.pendingDebuff = { guid = markGuid, kind = kind, saved = saved, at = now }
+    if markGuid == "target" then
+        ns.state.orphanDebuffs = ns.state.orphanDebuffs or {}
+        ns.state.orphanDebuffs[norm] = {
+            norm = norm,
+            applied = applied,
+            nameNorm = targetNameNorm,
+            at = now,
+        }
+    end
+end
+
+function ns.AdoptOrphanDebuffs()
+    local orphans = ns.state and ns.state.orphanDebuffs
+    if not orphans or not next(orphans) then return end
+    if type(UnitExists) ~= "function" or ns.Plain(UnitExists, "target") ~= true then return end
+    local marks = UnitMarks("target")
+    local newMark = marks and marks[1]
+    if not newMark or newMark == "target" then return end
+
+    local tgtNameNorm
+    if type(UnitName) == "function" then
+        local okN, rawName = ns.Call(UnitName, "target")
+        local name = okN and ns.V(rawName) or nil
+        if type(name) == "string" and name ~= "" and ns.Norm then
+            tgtNameNorm = ns.Norm(name:gsub("%-.*$", "")) or ns.Norm(name)
+        end
+    end
+
+    local now = GetTime()
+    local pending = ns.state.pendingDebuff
+    local migPending = pending and pending.guid == "target" and type(pending.saved) == "table"
+    ns.state.debuffUntil = ns.state.debuffUntil or {}
+
+    for norm, info in pairs(orphans) do
+        local age = now - (info.at or 0)
+        if age > 2.0 then
+            orphans[norm] = nil
+        else
+            local matched = (info.nameNorm and tgtNameNorm and info.nameNorm == tgtNameNorm)
+                or (not (info.nameNorm and tgtNameNorm) and age <= 0.4)
+            if matched then
+                local oldKey = "target:" .. norm
+                local newKey = newMark .. ":" .. norm
+                local row = ns.state.debuffUntil[oldKey]
+                if row ~= nil then
+                    if migPending then
+                        for s = 1, #pending.saved do
+                            if pending.saved[s].k == oldKey then
+                                pending.saved[s].k = newKey
+                            end
+                        end
+                    end
+                    ns.state.debuffUntil[newKey] = row
+                    ns.state.debuffUntil[oldKey] = nil
+                    if info.applied and WARLOCK_BANES[info.applied] then
+                        for other in pairs(WARLOCK_BANES) do
+                            if other ~= info.applied then
+                                local otherNorm = ns.Norm(other)
+                                if otherNorm then
+                                    local otherKey = newMark .. ":" .. otherNorm
+                                    if ns.state.debuffUntil[otherKey] ~= nil then
+                                        if migPending then
+                                            pending.saved[#pending.saved + 1] = { k = otherKey, prev = ns.state.debuffUntil[otherKey] }
+                                        end
+                                        ns.state.debuffUntil[otherKey] = nil
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                if migPending then pending.guid = newMark end
+                orphans[norm] = nil
+            end
+        end
+    end
+
+    if not next(orphans) then
+        ns.state.orphanDebuffs = nil
+    end
 end
 
 function ns.NoteTargetCombatFail(action)
@@ -1782,6 +1862,7 @@ function ns.EndResourceCombat()
     ns.state.buffStacks = {}
     ns.state.stackWatch = nil
     ns.state.pendingDebuff = nil
+    ns.state.orphanDebuffs = nil
     ns.state.lastTargetFail = nil
 end
 

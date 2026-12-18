@@ -393,6 +393,7 @@ function ns.Tick()
         local barExtras = ns.Setting("showExtras") ~= false and extra or nil
         local grid = ns.GridData and ns.GridData(5, cdCount, ctx, first, second, barExtras, relaxTarget) or { top = {}, bottom = {} }
         ns.BarsUpdate(grid)
+        if ns.DebugTick then ns.DebugTick(first, second, ctx, grid) end
     end
     if ns.Broadcast then ns.Broadcast(shownFirst, shownSecond, nil) end
     if #glows == 0 then

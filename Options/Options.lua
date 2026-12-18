@@ -1,9 +1,9 @@
 local _, ns = ...
 
 local opt = { cards = {}, labels = {}, adds = {}, rails = {}, knots = {}, counts = {} }
-local KIND = "hud"
+local KIND = "overview"
 local TALENT_VIEW = "plans"
-local CARD_H, CARD_OPEN_H, CARD_GAP, INDENT = 68, 148, 10, 26
+local CARD_H, CARD_OPEN_H, CARD_GAP, INDENT = 48, 114, 6, 26
 local GOLD = { 0.8, 0.63, 0.3 }
 local OPEN_ACCENT = { 1, 0.82, 0.2 }
 local BRANCH_ACCENT = { 0.72, 0.55, 0.95 }
@@ -483,7 +483,7 @@ end
 
 local function MakeCard()
     local card = CreateFrame("Button", nil, opt.stepChild, "BackdropTemplate")
-    card:SetSize(530, CARD_H)
+    card:SetSize(562, CARD_H)
     if card.SetBackdrop then card:SetBackdrop(FLAT) end
     card:SetScript("OnClick", function(self)
         if self.node then
@@ -496,28 +496,28 @@ local function MakeCard()
     card.rail:SetPoint("BOTTOMLEFT", 1, 1)
     card.rail:SetWidth(3)
     card.iconBorder = card:CreateTexture(nil, "BORDER")
-    card.iconBorder:SetSize(36, 36)
-    card.iconBorder:SetPoint("TOPLEFT", 11, -15)
+    card.iconBorder:SetSize(34, 34)
+    card.iconBorder:SetPoint("TOPLEFT", 10, -7)
     card.iconBorder:SetColorTexture(0.28, 0.24, 0.16, 0.9)
     card.icon = card:CreateTexture(nil, "ARTWORK")
-    card.icon:SetSize(34, 34)
+    card.icon:SetSize(32, 32)
     card.icon:SetPoint("CENTER", card.iconBorder, "CENTER", 0, 0)
     card.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     card.title = Font(card, "OVERLAY", "GameFontHighlight")
-    card.title:SetPoint("TOPLEFT", 56, -12)
-    card.title:SetPoint("RIGHT", -186, 0)
+    card.title:SetPoint("TOPLEFT", 52, -9)
+    card.title:SetPoint("RIGHT", -192, 0)
     card.cond = Font(card, "OVERLAY", "GameFontDisableSmall")
-    card.cond:SetPoint("TOPLEFT", 56, -32)
-    card.cond:SetPoint("RIGHT", -10, 0)
+    card.cond:SetPoint("TOPLEFT", 52, -26)
+    card.cond:SetPoint("RIGHT", -192, 0)
     card.cond:SetJustifyH("LEFT")
     card.up = Button(card, "Up", 36, function(self) MoveBlock(-1, self:GetParent().node) end)
-    card.up:SetPoint("TOPRIGHT", -78, -8)
+    card.up:SetPoint("TOPRIGHT", -84, -14)
     card.down = Button(card, "Down", 44, function(self) MoveBlock(1, self:GetParent().node) end)
-    card.down:SetPoint("TOPRIGHT", -30, -8)
+    card.down:SetPoint("TOPRIGHT", -36, -14)
     card.remove = Button(card, "X", 22, function(self) RemoveBlock(self:GetParent().node) end)
-    card.remove:SetPoint("TOPRIGHT", -4, -8)
+    card.remove:SetPoint("TOPRIGHT", -10, -14)
     card.toggle = Button(card, "On", 46, function(self) ToggleBlock(self:GetParent().node) end)
-    card.toggle:SetPoint("TOPRIGHT", -128, -8)
+    card.toggle:SetPoint("TOPRIGHT", -134, -14)
     return card
 end
 
@@ -602,7 +602,7 @@ end
 
 local function RenderBlock(node, depth, editable, originX, width)
     originX = originX or (8 + depth * INDENT)
-    width = width or (530 - depth * INDENT)
+    width = width or (562 - depth * INDENT)
     local open = editable and opt.selected == node
     local h = open and CARD_OPEN_H or CARD_H
     local card = Take("cards", MakeCard)
@@ -612,19 +612,23 @@ local function RenderBlock(node, depth, editable, originX, width)
     card:SetPoint("TOPLEFT", opt.stepChild, "TOPLEFT", originX, cur.y)
     local knot = Take("knots", MakeKnot)
     knot:ClearAllPoints()
-    knot:SetPoint("CENTER", opt.stepChild, "TOPLEFT", originX - 12, cur.y - 18)
+    knot:SetPoint("CENTER", opt.stepChild, "TOPLEFT", originX - 12, cur.y - 24)
     if node.branch then knot:SetColorTexture(BRANCH_ACCENT[1], BRANCH_ACCENT[2], BRANCH_ACCENT[3], 1)
     else knot:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) end
 
     local accent = GOLD
+    local rightMargin = -(editable and 192 or 10)
     if node.branch then
         node.yes = node.yes or {}
         node.no = node.no or {}
         accent = BRANCH_ACCENT
         card.icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
         card.title:ClearAllPoints()
-        card.title:SetPoint("TOPLEFT", 56, -12)
-        card.title:SetPoint("RIGHT", -(editable and 186 or 10), 0)
+        card.title:SetPoint("TOPLEFT", 52, -9)
+        card.title:SetPoint("RIGHT", rightMargin, 0)
+        card.cond:ClearAllPoints()
+        card.cond:SetPoint("TOPLEFT", 52, -26)
+        card.cond:SetPoint("RIGHT", rightMargin, 0)
         card.title:SetText("If")
         card.title:SetTextColor(0.92, 0.84, 1)
         card.cond:SetText(ns.StepSummary(node))
@@ -663,8 +667,11 @@ local function RenderBlock(node, depth, editable, originX, width)
         end
         card.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
         card.title:ClearAllPoints()
-        card.title:SetPoint("TOPLEFT", 56, -12)
-        card.title:SetPoint("RIGHT", -(editable and 186 or 10), 0)
+        card.title:SetPoint("TOPLEFT", 52, -9)
+        card.title:SetPoint("RIGHT", rightMargin, 0)
+        card.cond:ClearAllPoints()
+        card.cond:SetPoint("TOPLEFT", 52, -26)
+        card.cond:SetPoint("RIGHT", rightMargin, 0)
         card.title:SetText(node.macro or node.spell or "?")
         if node.disabled then card.title:SetTextColor(0.48, 0.46, 0.42)
         else card.title:SetTextColor(1, 0.92, 0.74) end
@@ -722,7 +729,7 @@ end
 function RenderColumn(list, depth, label, editable, originX, width)
     if type(list) ~= "table" then list = {} end
     originX = originX or (8 + depth * INDENT)
-    width = width or (530 - depth * INDENT)
+    width = width or (562 - depth * INDENT)
     local lab = Take("labels", MakeLabel)
     lab:ClearAllPoints()
     lab:SetPoint("TOPLEFT", opt.stepChild, "TOPLEFT", originX, cur.y)
@@ -834,11 +841,11 @@ local function EditPlanTalent(button, mouseButton)
 end
 
 local SIDE_TABS = {
-    { kind = "hud", title = "HUD Evolve", icon = "Interface\\Icons\\INV_Misc_Spyglass_03" },
+    { kind = "overview", title = "Overview", icon = "Interface\\Icons\\INV_Misc_Spyglass_03" },
+    { kind = "talents", title = "Talents & Builds", icon = "Interface\\Icons\\Ability_Marksmanship" },
     { kind = "rotation", title = "Rotations", icon = "Interface\\Icons\\INV_Misc_Book_09" },
     { kind = "situation", title = "Situational", icon = "Interface\\Icons\\INV_Shield_06" },
-    { kind = "settings", title = "Settings", icon = "Interface\\Icons\\Trade_Engineering" },
-    { kind = "talents", title = "Talents & Builds", icon = "Interface\\Icons\\Ability_Marksmanship", gapBefore = 18 },
+    { kind = "settings", title = "Settings", icon = "Interface\\Icons\\Trade_Engineering", gapBefore = 18 },
 }
 
 local function ApplyInset(frame)
@@ -1700,13 +1707,13 @@ function ns.RefreshOptions()
     if not opt.frame then return end
     PaintTabs()
     RefreshQuickHeader()
-    local isPanelTab = KIND == "hud" or KIND == "settings"
+    local isPanelTab = KIND == "overview" or KIND == "settings"
     Shown(opt.left, not isPanelTab)
     Shown(opt.right, not isPanelTab)
     Shown(opt.useButton, not isPanelTab)
     Shown(opt.newButton, not isPanelTab)
     Shown(opt.copyButton, not isPanelTab)
-    Shown(opt.hudHost, KIND == "hud")
+    Shown(opt.overviewHost, KIND == "overview")
     Shown(opt.settingsHost, KIND == "settings")
     if KIND ~= "talents" then
         HideMetaWidgets()
@@ -1844,13 +1851,13 @@ function ns.RefreshOptions()
 
     cur.y = -4
     local steps = entry and entry.steps or {}
-    RenderColumn(steps, 0, "Start", editable, 28, 512)
+    RenderColumn(steps, 0, "Start", editable, 22, 562)
     HideUnused("cards")
     HideUnused("labels")
     HideUnused("adds")
     HideUnused("rails")
     HideUnused("knots")
-    opt.stepChild:SetSize(548, math.max(40, -cur.y + 8))
+    opt.stepChild:SetSize(590, math.max(40, -cur.y + 8))
     RefreshStepControls(editable)
     if ns.RefreshRules then ns.RefreshRules() end
 end
@@ -1871,16 +1878,6 @@ function ns.BuildOptions()
     Escape("RotationHelperEvolveOptions")
     opt.frame = frame
     opt.chromeWin = ns.UINativeWindow(frame, "", "Interface\\Icons\\Spell_Holy_SealOfMight")
-    local logoHolder = CreateFrame("Frame", nil, frame)
-    logoHolder:SetFrameLevel(math.max((frame:GetFrameLevel() or 1) + 12, 605))
-    logoHolder:EnableMouse(false)
-    logoHolder:SetAllPoints(frame)
-    local logo = logoHolder:CreateTexture(nil, "OVERLAY")
-    logo:SetTexture("Interface\\AddOns\\RotationHelperEvolve\\Textures\\logo")
-    logo:SetTexCoord(0, 1, 0, 171 / 256)
-    logo:SetSize(234, 78)
-    logo:SetPoint("BOTTOM", frame, "TOP", 0, -26)
-    opt.logo = logo
 
     local function SelectTab(kind)
         if KIND == kind and frame:IsShown() then return end
@@ -2289,8 +2286,30 @@ function ns.BuildOptions()
     ns.BuildSpellPicker(frame)
     ns.BuildTransfer(frame)
     ns.BuildRules(frame)
-    if ns.BuildHudPanel then opt.hudHost = ns.BuildHudPanel(frame) end
+    if ns.BuildOverviewPanel then opt.overviewHost = ns.BuildOverviewPanel(frame) end
     if ns.BuildSettingsPanel then opt.settingsHost = ns.BuildSettingsPanel(frame) end
+end
+
+function ns.SelectOptionsTab(kind, talentView, settingsSub)
+    ns.BuildOptions()
+    if kind then KIND = kind end
+    if kind == "talents" and talentView then
+        TALENT_VIEW = talentView
+        if talentView == "meta" then
+            opt.metaSpec = nil
+            opt.metaBuild = nil
+        end
+    end
+    if kind == "settings" and settingsSub and ns.ShowSettingsSubTab then
+        ns.ShowSettingsSubTab(settingsSub)
+    end
+    if kind == "rotation" or kind == "situation" then opt.pickedId = nil end
+    opt.selected = nil
+    if not (opt.frame and opt.frame:IsShown()) then
+        ns.ShowOptions()
+    else
+        ns.RefreshOptions()
+    end
 end
 
 function ns.BuildSpellPicker(parent)
