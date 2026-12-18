@@ -4,6 +4,7 @@ local GOLD = { 1, 0.78, 0.18 }
 local BLUE = { 0.35, 0.8, 1 }
 local GREEN = { 0.3, 1, 0.45 }
 local ORANGE = { 1, 0.5, 0.15 }
+local VIOLET = { 0.72, 0.45, 1 }
 
 -- Which toggle a spell belongs to. A step can also name one with `toggle`.
 local TOGGLE_OF = {
@@ -15,9 +16,10 @@ local TOGGLE_OF = {
     ["Adrenaline Rush"] = "cooldowns", ["Cold Blood"] = "cooldowns", ["Blade Flurry"] = "cooldowns",
     ["Nature's Swiftness"] = "cooldowns", ["Berserk"] = "cooldowns", ["Preparation"] = "cooldowns",
     ["Premeditation"] = "cooldowns", ["Mana Tide Totem"] = "cooldowns",
+    ["Blood Fury"] = "cooldowns", ["Berserking"] = "cooldowns",
     ["Shield Block"] = "defensives", ["Shield Wall"] = "defensives", ["Last Stand"] = "defensives",
     ["Holy Shield"] = "defensives", ["Divine Shield"] = "defensives", ["Barkskin"] = "defensives",
-    ["Frenzied Regeneration"] = "defensives", ["Ice Block"] = "defensives",
+    ["Frenzied Regeneration"] = "defensives", ["Ice Block"] = "defensives", ["Stoneform"] = "defensives",
 }
 
 local SKIP_DEBUFF = {
@@ -104,10 +106,31 @@ local function TargetOk(step, ctx)
     return true
 end
 
+local function RaceMatches(stepRace, race)
+    if type(stepRace) == "table" then
+        for i = 1, #stepRace do
+            if stepRace[i] == race then return true end
+        end
+        return false
+    end
+    return race == stepRace
+end
+
+local function MatchesTalent(req)
+    if not ns.HasTalent then return false end
+    if type(req) == "table" then
+        return ns.HasTalent(req[1], req[2] or 1)
+    end
+    return ns.HasTalent(req, 1)
+end
+
 -- Conditions only: used by both action blocks and branch blocks.
 local function CondMatches(step, ctx)
     if step.belowLevel and ctx.level >= step.belowLevel then return No("level " .. ctx.level .. " >= belowLevel " .. step.belowLevel) end
     if step.aboveLevel and ctx.level < step.aboveLevel then return No("level below aboveLevel") end
+    if step.race and not RaceMatches(step.race, ctx.race) then return No("race") end
+    if step.talent and not MatchesTalent(step.talent) then return No("missing talent " .. tostring(type(step.talent) == "table" and step.talent[1] or step.talent)) end
+    if step.noTalent and MatchesTalent(step.noTalent) then return No("has talent " .. tostring(type(step.noTalent) == "table" and step.noTalent[1] or step.noTalent)) end
     if step.mode == "aoe" and not ctx.aoe then return No("mode aoe, single target now") end
     if step.mode == "st" and ctx.aoe then return No("mode st, aoe now (enemies " .. tostring(ctx.enemies) .. ")") end
     if step.minEnemies and ctx.enemies < step.minEnemies then return No("too few enemies") end
@@ -469,6 +492,7 @@ function ns.Context()
         hit = ns.state.hitNear,
         hitAny = ns.state.hitAny,
         class = class,
+        race = ns.Race and ns.Race() or nil,
         spec = spec,
         rotation = rotation,
         aoe = aoe,
@@ -540,6 +564,7 @@ function ns.Situations(ctx)
     -- The timing setting says how early an interrupt may be shown. A cast whose time is hidden is still shown.
     local timely = cast and (not cast.remaining or cast.remaining <= (tonumber(ns.Setting("interruptTiming")) or 3))
     if timely and cast.interruptible and ns.ToggleOn("interrupts") then
+        local picked
         local keys = ns.INTERRUPTS[ctx.class]
         if keys then
             for i = 1, #keys do
@@ -547,6 +572,17 @@ function ns.Situations(ctx)
                 -- A monster that ignores this interrupt or stun: try the next one.
                 if spellId and not ns.SpellImmune(keys[i], ctx, true) then
                     AddSituation(list, spellId, label, keys[i], BLUE, "Interrupt", cast.notInterruptibleSecret)
+                    picked = true
+                    break
+                end
+            end
+        end
+        if not picked and ns.INTERRUPT_RACIALS then
+            for i = 1, #ns.INTERRUPT_RACIALS do
+                local rKey = ns.INTERRUPT_RACIALS[i]
+                local spellId, label = ReadySpell(rKey)
+                if spellId and not ns.SpellImmune(rKey, ctx, true) then
+                    AddSituation(list, spellId, label, rKey, BLUE, "Interrupt", cast.notInterruptibleSecret)
                     break
                 end
             end
@@ -562,28 +598,29 @@ function ns.Situations(ctx)
     end
     local shieldNow = aimed or (ns.state.shieldUntil and now < ns.state.shieldUntil)
     local emergency = shieldNow and ((ctx.selfHp or 100) < 35 or (incoming and not cast.interruptible))
-    if shieldNow and ns.ToggleOn("defensives") then
-        local defs = ns.DEFENSIVES[ctx.class]
-        if defs then
-            local found
-            for pass = 1, 2 do
-                if found then break end
-                for i = 1, #defs do
-                    local entry = defs[i]
-                    local allow = (pass == 1 and not entry.emergency) or (pass == 2 and entry.emergency and emergency)
-                    -- Healing and absorbs only when hurt. Blows only when something is hitting you.
-                    if allow and entry.below and ctx.selfHp and ctx.selfHp >= entry.below then allow = false end
-                    if allow and entry.melee and not ns.WorthDefending("hit", ctx) then allow = false end
-                    if allow and not ShieldAlreadyUp(entry.spell) then
-                        local spellId, label = ReadySpell(entry.spell)
-                        if spellId then
-                            AddSituation(list, spellId, label, entry.spell, ORANGE, "Shield")
-                            found = true
-                            break
-                        end
+    local function TryDefensiveList(defs)
+        if not defs then return false end
+        for pass = 1, 2 do
+            for i = 1, #defs do
+                local entry = defs[i]
+                local allow = (pass == 1 and not entry.emergency) or (pass == 2 and entry.emergency and emergency)
+                -- Healing and absorbs only when hurt. Blows only when something is hitting you.
+                if allow and entry.below and ctx.selfHp and ctx.selfHp >= entry.below then allow = false end
+                if allow and entry.melee and not ns.WorthDefending("hit", ctx) then allow = false end
+                if allow and not ShieldAlreadyUp(entry.spell) then
+                    local spellId, label = ReadySpell(entry.spell)
+                    if spellId then
+                        AddSituation(list, spellId, label, entry.spell, ORANGE, "Shield")
+                        return true
                     end
                 end
             end
+        end
+        return false
+    end
+    if shieldNow and ns.ToggleOn("defensives") then
+        if not TryDefensiveList(ns.DEFENSIVES[ctx.class]) then
+            TryDefensiveList(ns.DEFENSIVE_RACIALS)
         end
     end
 
@@ -591,27 +628,55 @@ function ns.Situations(ctx)
         ns.CollectRoot(ctx, ns.BuiltinSituationSteps(ctx.class), list)
     end
 
+    if ns.Feared and ns.Feared("player") and ns.FEAR_RACIALS then
+        for i = 1, #ns.FEAR_RACIALS do
+            local entry = ns.FEAR_RACIALS[i]
+            local spellId, label = ReadySpell(entry.spell)
+            if spellId then
+                AddSituation(list, spellId, label, entry.spell, VIOLET, "Root")
+                break
+            end
+        end
+    end
+
     local dispels = ns.DISPELS[ctx.class]
-    if dispels and ns.DebuffList then
+    local racialDispels = ns.DISPEL_RACIALS
+    if (dispels or racialDispels) and ns.DebuffList then
         local units = { "player" }
         if ctx.friend and ctx.friend ~= "player" then units[#units + 1] = ctx.friend end
         local found
         for u = 1, #units do
             if found then break end
-            local debuffs = ns.DebuffList(units[u])
+            local unit = units[u]
+            local debuffs = ns.DebuffList(unit)
             for d = 1, #debuffs do
                 if found then break end
                 local debuff = debuffs[d]
                 local norm = ns.Norm(debuff.name)
                 if debuff.dispel and not (norm and SKIP_DEBUFF[norm]) then
-                    for i = 1, #dispels do
-                        local entry = dispels[i]
-                        if entry.types[debuff.dispel] then
-                            local spellId, label = ReadySpell(entry.spell, true)
-                            if spellId then
-                                AddSituation(list, spellId, label, entry.spell, GREEN, "Dispel")
-                                found = true
-                                break
+                    if dispels then
+                        for i = 1, #dispels do
+                            local entry = dispels[i]
+                            if entry.types[debuff.dispel] then
+                                local spellId, label = ReadySpell(entry.spell, true)
+                                if spellId then
+                                    AddSituation(list, spellId, label, entry.spell, GREEN, "Dispel")
+                                    found = true
+                                    break
+                                end
+                            end
+                        end
+                    end
+                    if not found and unit == "player" and racialDispels then
+                        for i = 1, #racialDispels do
+                            local entry = racialDispels[i]
+                            if entry.types[debuff.dispel] then
+                                local spellId, label = ReadySpell(entry.spell)
+                                if spellId then
+                                    AddSituation(list, spellId, label, entry.spell, GREEN, "Dispel")
+                                    found = true
+                                    break
+                                end
                             end
                         end
                     end
@@ -677,6 +742,7 @@ local function AddOffGcdGlow(ctx, node, spellId, label)
     ctx.side[#ctx.side + 1] = {
         spellId = spellId,
         name = label or node.spell,
+        key = node.spell,
         macro = node.macro,
         color = GOLD,
         reason = "Also",
@@ -733,6 +799,27 @@ local function WalkRotation(list, ctx, picks, allowLowPower)
                         missingPower = lowPower and true or false,
                     }
                 end
+            end
+        end
+    end
+end
+
+local function AddOffensiveRacials(ctx, picks)
+    if not ctx or not ctx.inCombat or not ctx.enemy or ctx.role == "healer" then return end
+    if not ns.ToggleOn("cooldowns") or not ns.OFFENSIVE_RACIALS then return end
+    for i = 1, #ns.OFFENSIVE_RACIALS do
+        local entry = ns.OFFENSIVE_RACIALS[i]
+        local spellId, label = ReadySpell(entry.spell)
+        if spellId and not ShieldAlreadyUp(entry.spell) then
+            local inPicks = false
+            for p = 1, #picks do
+                if picks[p].spellId == spellId then
+                    inPicks = true
+                    break
+                end
+            end
+            if not inPicks then
+                AddOffGcdGlow(ctx, entry, spellId, label)
             end
         end
     end
@@ -799,6 +886,7 @@ function ns.Suggest()
     if not list then return nil, nil, ctx end
     local picks = {}
     WalkRotation(list, ctx, picks)
+    AddOffensiveRacials(ctx, picks)
     HoldMissileChannel(picks)
     HoldStackGlow(ctx)
     return picks[1], picks[2], ctx
@@ -837,12 +925,15 @@ local function LaneStructuralMatch(step, ctx)
     if gate and not ns.ToggleOn(gate) then return false end
     if step.belowLevel and ctx.level >= step.belowLevel then return false end
     if step.aboveLevel and ctx.level < step.aboveLevel then return false end
+    if step.race and not RaceMatches(step.race, ctx.race) then return false end
     if step.mode == "aoe" and not ctx.aoe then return false end
     if step.mode == "st" and ctx.aoe then return false end
     if step.notRaid and ctx.raid then return false end
     if step.inGroup and ns.InGroup and not ns.InGroup() then return false end
     if step.missing and ns.Knows and ns.Knows(step.missing) then return false end
     if step.knows and ns.KnowsStep and not ns.KnowsStep(step) then return false end
+    if step.talent and not MatchesTalent(step.talent) then return false end
+    if step.noTalent and MatchesTalent(step.noTalent) then return false end
     if step.hpBelow and not step.friend then return false end
     if step.needBuff or step.minAuraStacks then return false end
     if step.creature then
@@ -1150,6 +1241,41 @@ function ns.GridData(maxTop, maxBottom, ctx, first, second, extras, relaxTarget)
     orderRef.n = 0
     if list then
         WalkFixedLanes(list, ctx, lanes, laneSeen, orderRef, now)
+    end
+    if ctx.role ~= "healer" and ns.ToggleOn("cooldowns") and ns.OFFENSIVE_RACIALS then
+        for i = 1, #ns.OFFENSIVE_RACIALS do
+            local entry = ns.OFFENSIVE_RACIALS[i]
+            if (not ns.SpellLearned or ns.SpellLearned(entry.spell)) and ns.Resolve then
+                local spellId, label = ns.Resolve(entry.spell)
+                if spellId and ns.SpellCooldown then
+                    local cdLeft, cdDur, onCd = ns.SpellCooldown(spellId, entry.spell)
+                    if onCd and cdLeft and cdLeft > 0.05 then
+                        local id = QueueIdentity({ spellId = spellId, name = label or entry.spell })
+                        if not laneSeen[id] then
+                            laneSeen[id] = true
+                            orderRef.n = orderRef.n + 1
+                            lanes[#lanes + 1] = {
+                                spellId = spellId,
+                                name = label or entry.spell,
+                                key = entry.spell,
+                                color = GOLD,
+                                reason = "Also",
+                                isDot = false,
+                                waitKind = "cd",
+                                cdLeft = cdLeft,
+                                cdDur = (cdDur and cdDur > cdLeft) and cdDur or cdLeft,
+                                cdEnd = now + cdLeft,
+                                displayEnd = now + cdLeft,
+                                onCd = true,
+                                usable = true,
+                                bucket = 2,
+                                order = orderRef.n,
+                            }
+                        end
+                    end
+                end
+            end
+        end
     end
     table.sort(lanes, SortLanesByBucket)
 

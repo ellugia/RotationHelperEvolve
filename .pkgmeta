@@ -1,0 +1,7 @@
+package-as: RotationHelperEvolve
+
+ignore:
+  - tools
+  - .git
+  - .gitignore
+  - .luacheckrc

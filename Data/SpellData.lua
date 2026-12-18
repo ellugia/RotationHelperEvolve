@@ -36,6 +36,7 @@ ns.SPELLS = {
     ["Battle Stance"] = { id = 2457 },
     ["Defensive Stance"] = { id = 71 },
     ["Berserker Stance"] = { id = 2458 },
+    ["Victory Rush"] = { id = 402927 },
 
     ["Holy Strike"] = {},
     ["Judgement"] = { id = 20271 },
@@ -138,6 +139,7 @@ ns.SPELLS = {
     ["Cure Disease"] = { id = 528 },
     ["Pain Suppression"] = { id = 33206 },
     ["Desperate Prayer"] = { id = 19236 },
+    ["Fear Ward"] = { id = 6346 },
     ["Weakened Soul"] = { id = 6788, aura = true },
 
     ["Magma Totem"] = { id = 8190 },
@@ -205,6 +207,7 @@ ns.SPELLS = {
     ["Immolate"] = { id = 348 },
     ["Shadow Bolt"] = { id = 686 },
     ["Life Tap"] = { id = 1454 },
+    ["Drain Life"] = { id = 689 },
     ["Wrack"] = {},
     ["Amplify Curse"] = { id = 18288 },
     ["Hellfire"] = { id = 1949 },
@@ -305,6 +308,11 @@ ns.SPELLS = {
 
     ["Escape Artist"] = { id = 20589 },
     ["Every Man for Himself"] = { id = 59752 },
+    ["Blood Fury"] = { id = 20572 },
+    ["Berserking"] = { id = 26297 },
+    ["War Stomp"] = { id = 20549 },
+    ["Stoneform"] = { id = 20594 },
+    ["Will of the Forsaken"] = { id = 7744 },
 
     ["Aspect of the Monkey"] = { id = 13163 },
     ["Aspect of the Wild"] = { id = 20043 },
@@ -375,6 +383,7 @@ ns.COOLDOWNS = {
     ["Thunder Clap"] = 4, ["Bloodthirst"] = 6, ["Death Wish"] = 180, ["Shield Block"] = 5,
     ["Revenge"] = 5, ["Shield Slam"] = 6, ["Pummel"] = 10, ["Shield Bash"] = 12,
     ["Heroic Fury"] = 30, ["Bladestorm"] = 90, ["Escape Artist"] = 60, ["Every Man for Himself"] = 120,
+    ["Blood Fury"] = 120, ["Berserking"] = 180, ["War Stomp"] = 120, ["Stoneform"] = 180, ["Will of the Forsaken"] = 120,
     ["Shield Wall"] = 1800, ["Last Stand"] = 480,
     ["Bloodrage"] = 60, ["Spearing Strike"] = 6, ["Reckless Swings"] = 12,
     ["Judgement"] = 8, ["Consecration"] = 8, ["Hammer of Wrath"] = 6, ["Holy Shock"] = 15,
@@ -391,7 +400,7 @@ ns.COOLDOWNS = {
     ["Evasion"] = 300, ["Sprint"] = 180, ["Cloak of Shadows"] = 60,
     ["Mind Blast"] = 8, ["Shadow Word: Death"] = 12, ["Holy Fire"] = 10, ["Penance"] = 10,
     ["Inner Focus"] = 180, ["Power Infusion"] = 180, ["Prayer of Mending"] = 10,
-    ["Silence"] = 45, ["Pain Suppression"] = 120, ["Desperate Prayer"] = 120,
+    ["Silence"] = 45, ["Pain Suppression"] = 120, ["Desperate Prayer"] = 120, ["Fear Ward"] = 30,
     ["Stormstrike"] = 10, ["Earth Shock"] = 6, ["Flame Shock"] = 6, ["Fire Nova"] = 10,
     ["Chain Lightning"] = 6, ["Riptide"] = 6, ["Nature's Swiftness"] = 180,
     ["Lightning Mastery"] = 120, ["Rage of the Farseer"] = 120, ["Mana Tide Totem"] = 300,
@@ -483,6 +492,27 @@ ns.ROOT_RACIALS = {
     { spell = "Every Man for Himself" },
 }
 
+ns.OFFENSIVE_RACIALS = {
+    { spell = "Blood Fury", offGcd = true },
+    { spell = "Berserking", offGcd = true },
+}
+
+ns.INTERRUPT_RACIALS = {
+    "War Stomp",
+}
+
+ns.DEFENSIVE_RACIALS = {
+    { spell = "Stoneform", melee = true },
+}
+
+ns.DISPEL_RACIALS = {
+    { spell = "Stoneform", selfOnly = true, types = { poison = true, disease = true, bleed = true } },
+}
+
+ns.FEAR_RACIALS = {
+    { spell = "Will of the Forsaken" },
+}
+
 -- Debuffs a class spell can take off. type is what the dispel matches
 -- (Cleanse, Dispel Magic, Cure Disease, Remove Curse, and the rest).
 -- root means a freedom, blink, sprint or shapeshift also clears it.
@@ -518,13 +548,17 @@ ns.ROOT_AURAS = {
     { id = 5588, name = "Hammer of Justice", type = "magic", root = false },
     { id = 5589, name = "Hammer of Justice", type = "magic", root = false },
     { id = 10308, name = "Hammer of Justice", type = "magic", root = false },
-    { id = 5782, name = "Fear", type = "magic", root = false },
-    { id = 6213, name = "Fear", type = "magic", root = false },
-    { id = 6215, name = "Fear", type = "magic", root = false },
-    { id = 8122, name = "Psychic Scream", type = "magic", root = false },
-    { id = 8124, name = "Psychic Scream", type = "magic", root = false },
-    { id = 10888, name = "Psychic Scream", type = "magic", root = false },
-    { id = 10890, name = "Psychic Scream", type = "magic", root = false },
+    { id = 5782, name = "Fear", type = "magic", root = false, fear = true },
+    { id = 6213, name = "Fear", type = "magic", root = false, fear = true },
+    { id = 6215, name = "Fear", type = "magic", root = false, fear = true },
+    { id = 8122, name = "Psychic Scream", type = "magic", root = false, fear = true },
+    { id = 8124, name = "Psychic Scream", type = "magic", root = false, fear = true },
+    { id = 10888, name = "Psychic Scream", type = "magic", root = false, fear = true },
+    { id = 10890, name = "Psychic Scream", type = "magic", root = false, fear = true },
+    { id = 5484, name = "Howl of Terror", type = "magic", root = false, fear = true },
+    { id = 17928, name = "Howl of Terror", type = "magic", root = false, fear = true },
+    { id = 5246, name = "Intimidating Shout", type = "none", root = false, fear = true },
+    { id = 6358, name = "Seduction", type = "magic", root = false, fear = true },
     { id = 15487, name = "Silence", type = "magic", root = false },
     { id = 18469, name = "Counterspell - Silenced", type = "magic", root = false },
     { name = "Counterspell", type = "magic", root = false },
@@ -609,7 +643,7 @@ ns.BUFF_SPELLS = {
     "Power Word: Fortitude", "Prayer of Fortitude",
     "Divine Spirit", "Prayer of Spirit",
     "Shadow Protection", "Prayer of Shadow Protection",
-    "Inner Fire", "Shadowform",
+    "Inner Fire", "Shadowform", "Fear Ward",
     "Mark of the Wild", "Gift of the Wild", "Thorns",
     "Arcane Intellect", "Arcane Brilliance",
     "Mage Armor", "Ice Armor", "Frost Armor",
@@ -672,6 +706,11 @@ ns.BUFF_DURATION = {
     ["Lightning Mastery"] = 15,
     ["Rage of the Farseer"] = 25,
     ["Oath of Light"] = 1800,
+    ["Blood Fury"] = 15,
+    ["Berserking"] = 15,
+    ["Stoneform"] = 8,
+    ["Will of the Forsaken"] = 5,
+    ["Fear Ward"] = 180,
 }
 
 -- How long a debuff lasts after the player casts it. Combat hides the aura,

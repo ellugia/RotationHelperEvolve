@@ -4,6 +4,15 @@ local points = { 0, 0, 0 }
 local spec = nil
 local specGroup = 1
 local classFile = nil
+local raceFile = nil
+local talentRanks = nil
+
+local function ReadRace()
+    if type(UnitRace) ~= "function" then return end
+    local ok, _, token = ns.Call(UnitRace, "player")
+    token = ok and ns.V(token) or nil
+    if type(token) == "string" and token ~= "" then raceFile = token:upper() end
+end
 
 local function ReadSpecGroup()
     if C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup then
@@ -27,6 +36,7 @@ local function ReadClass()
         token = baseOk and ns.V(base) or token
     end
     if type(token) == "string" then classFile = token:upper() end
+    ReadRace()
 end
 
 local function ReadTabs()
@@ -92,6 +102,7 @@ local function ReadTabs()
 end
 
 function ns.RefreshSpec()
+    talentRanks = nil
     ReadClass()
     ReadTabs()
     local trees = classFile and ns.TREES[classFile]
@@ -121,12 +132,44 @@ function ns.Class()
     return classFile
 end
 
+function ns.Race()
+    if not raceFile then ReadRace() end
+    return raceFile
+end
+
 function ns.Spec()
     return spec
 end
 
 function ns.TalentPoints()
     return points[1], points[2], points[3]
+end
+
+function ns.PlayerTalentRanks()
+    if talentRanks then return talentRanks end
+    if type(ns.ReadTalentTrees) ~= "function" then return {} end
+    local trees = ns.ReadTalentTrees()
+    if type(trees) ~= "table" or #trees == 0 then return {} end
+    local map = {}
+    for t = 1, #trees do
+        local list = trees[t] and trees[t].talents
+        if type(list) == "table" then
+            for i = 1, #list do
+                local tl = list[i]
+                if tl and type(tl.name) == "string" and (tl.rank or 0) > 0 then
+                    map[tl.name] = tl.rank
+                end
+            end
+        end
+    end
+    talentRanks = map
+    return talentRanks
+end
+
+function ns.HasTalent(name, minRank)
+    if type(name) ~= "string" or name == "" then return false end
+    local ranks = ns.PlayerTalentRanks()
+    return (ranks[name] or 0) >= (tonumber(minRank) or 1)
 end
 
 function ns.Form()

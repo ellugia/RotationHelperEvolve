@@ -823,8 +823,8 @@ local function EditPlanTalent(button, mouseButton)
         else plan.ranks[button.talentKey] = now - 1 end
     else
         if now >= maxRank or not button.talentOpen then return end
-        local limit = ns.TalentPointLimit and ns.TalentPointLimit()
-        if limit and ns.TalentPlanPoints and ns.TalentPlanPoints(plan) >= limit then return end
+        local limit = (ns.TalentPointLimit and ns.TalentPointLimit()) or 51
+        if ns.TalentPlanPoints and ns.TalentPlanPoints(plan) >= limit then return end
         plan.ranks[button.talentKey] = now + 1
         plan.order[#plan.order + 1] = button.talentKey
     end
@@ -889,8 +889,29 @@ local function MakeListRow(parent)
         if self.tipTitle and GameTooltip then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(self.tipTitle, 1, 0.82, 0.2)
+            if self.tipMeta then
+                for i = 1, #self.tipMeta do
+                    local m = self.tipMeta[i]
+                    if GameTooltip.AddDoubleLine then
+                        GameTooltip:AddDoubleLine(m.label, m.value, 0.68, 0.72, 0.78, m.r or 1, m.g or 1, m.b or 1)
+                    else
+                        GameTooltip:AddLine(m.label .. " " .. m.value, m.r or 1, m.g or 1, m.b or 1)
+                    end
+                end
+            end
+            if self.tipAlert and self.tipAlert.text and self.tipAlert.text ~= "" then
+                GameTooltip:AddLine(" ", 1, 1, 1)
+                GameTooltip:AddLine(self.tipAlert.text, self.tipAlert.r or 1, self.tipAlert.g or 0.82, self.tipAlert.b or 0.25, true)
+            end
             if self.tipBody and self.tipBody ~= "" then
-                GameTooltip:AddLine(self.tipBody, 1, 1, 1, true)
+                if self.tipMeta and #self.tipMeta > 0 then
+                    GameTooltip:AddLine(" ", 1, 1, 1)
+                end
+                GameTooltip:AddLine(self.tipBody, 0.92, 0.92, 0.92, true)
+            end
+            if self.tipFooter and self.tipFooter ~= "" then
+                GameTooltip:AddLine(" ", 1, 1, 1)
+                GameTooltip:AddLine(self.tipFooter, 0.45, 0.9, 0.55)
             end
             GameTooltip:Show()
         end
@@ -915,6 +936,13 @@ local function AnchorFooterButtons()
     if opt.defaultButton and opt.importButton then
         opt.defaultButton:ClearAllPoints()
         opt.defaultButton:SetPoint("LEFT", opt.importButton, "RIGHT", 6, 0)
+    end
+    if opt.autoRotButton then
+        local leftRef = (opt.defaultButton and opt.defaultButton:IsShown()) and opt.defaultButton or opt.importButton
+        if leftRef then
+            opt.autoRotButton:ClearAllPoints()
+            opt.autoRotButton:SetPoint("LEFT", leftRef, "RIGHT", 6, 0)
+        end
     end
 end
 
@@ -964,8 +992,10 @@ end
 
 local function HideMetaWidgets()
     Shown(opt.metaSpecBar, false)
+    Shown(opt.metaCatBar, false)
     Shown(opt.metaTitle, false)
     Shown(opt.metaCopyLink, false)
+    Shown(opt.metaRotBox, false)
     Shown(opt.metaOrderBox, false)
     if opt.treeHost and ns.HighlightBuildTalent then
         ns.HighlightBuildTalent(opt.treeHost, nil)
@@ -1130,6 +1160,84 @@ local function RenderMetaOrderStrip(build)
     ScrollOrderStrip(0)
 end
 
+local function FormatRotStep(index, step)
+    local name = step.label or step.spell or "Action"
+    local tags = {}
+    if step.mode == "aoe" then tags[#tags + 1] = "AoE"
+    elseif step.mode == "st" or step.mode == "single" then tags[#tags + 1] = "ST" end
+    if step.friend then tags[#tags + 1] = "heal" end
+    if step.offGcd then tags[#tags + 1] = "off-GCD" end
+    if step.hpBelow then tags[#tags + 1] = "HP < " .. tostring(step.hpBelow) .. "%" end
+    if step.hpAbove then tags[#tags + 1] = "HP > " .. tostring(step.hpAbove) .. "%" end
+    if step.aoeMin then tags[#tags + 1] = tostring(step.aoeMin) .. "+ targets" end
+    if step.debuff then tags[#tags + 1] = "debuff " .. tostring(step.debuff) end
+    if step.missingDebuff then tags[#tags + 1] = "no " .. tostring(step.missingDebuff) end
+    if step.missingBuff then tags[#tags + 1] = "missing buff" end
+    if step.buff then tags[#tags + 1] = "buff " .. tostring(step.buff) end
+    if step.needBuff then tags[#tags + 1] = tostring(step.needBuff) end
+    if type(step.minAuraStacks) == "table" and step.minAuraStacks[1] then
+        tags[#tags + 1] = tostring(step.minAuraStacks[1]) .. " x" .. tostring(step.minAuraStacks[2] or 1)
+    end
+    if step.minCombo then tags[#tags + 1] = tostring(step.minCombo) .. "+ CP" end
+    if step.minHeat then tags[#tags + 1] = "Hot Streak" end
+    if step.minEclipse then tags[#tags + 1] = "Eclipse" end
+    if step.form then tags[#tags + 1] = "form: " .. tostring(step.form) end
+    if step.notForm then tags[#tags + 1] = "not " .. tostring(step.notForm) end
+    if step.aura then tags[#tags + 1] = "stance/aura: " .. tostring(step.aura) end
+    if step.pet then tags[#tags + 1] = "pet " .. tostring(step.pet) end
+    if step.race then tags[#tags + 1] = "race: " .. tostring(step.race) end
+    if step.knows then tags[#tags + 1] = "if " .. tostring(step.knows) end
+    if step.missing then tags[#tags + 1] = "no " .. tostring(step.missing) end
+    if step.talent then
+        tags[#tags + 1] = "talent: " .. tostring(type(step.talent) == "table" and step.talent[1] or step.talent)
+    end
+    if step.noTalent then
+        tags[#tags + 1] = "no talent: " .. tostring(type(step.noTalent) == "table" and step.noTalent[1] or step.noTalent)
+    end
+    if step.belowLevel then tags[#tags + 1] = "lvl < " .. tostring(step.belowLevel) end
+    if step.note and step.note ~= "" then tags[#tags + 1] = step.note end
+    local line = "|cffffd140" .. tostring(index) .. ".|r |cffffffff" .. tostring(name) .. "|r"
+    if #tags > 0 then
+        line = line .. "  |cff9aa8b8(" .. table.concat(tags, ", ") .. ")|r"
+    end
+    return line
+end
+
+local function RenderMetaRotBox(build)
+    if not opt.metaRotText or not opt.metaRotChild then return end
+    if not build then
+        opt.metaRotText:SetText("|cff999999Select a preset to view its rotation.|r")
+        opt.metaRotText:SetWidth(204)
+        opt.metaRotChild:SetSize(208, 80)
+        if opt.metaRotScroll and opt.metaRotScroll.SetVerticalScroll then opt.metaRotScroll:SetVerticalScroll(0) end
+        return
+    end
+    local lines = {}
+    local compat = ns.CheckBuildCompatibility and ns.CheckBuildCompatibility(build) or nil
+    if compat and compat.status == "broken" and compat.reason then
+        lines[#lines + 1] = "|cffff4c4c" .. compat.reason .. "|r"
+    elseif compat and compat.status == "warn" and compat.reason then
+        lines[#lines + 1] = "|cffffd140" .. compat.reason .. "|r"
+    end
+    local steps = ns.PresetSteps and ns.PresetSteps(build, ns.Class()) or {}
+    if #steps == 0 then
+        lines[#lines + 1] = "|cff999999No rotation steps defined for this preset.|r"
+    else
+        for i = 1, #steps do
+            lines[#lines + 1] = FormatRotStep(i, steps[i])
+        end
+    end
+    local body = table.concat(lines, "\n")
+    opt.metaRotText:SetWidth(204)
+    opt.metaRotText:SetText(body)
+    local strH = (opt.metaRotText.GetStringHeight and opt.metaRotText:GetStringHeight()) or 0
+    local h = math.max(120, math.max(#lines * 18, strH) + 16)
+    opt.metaRotChild:SetSize(208, h)
+    if opt.metaRotScroll and opt.metaRotScroll.SetVerticalScroll then
+        opt.metaRotScroll:SetVerticalScroll(0)
+    end
+end
+
 local function RefreshMetaBuilds()
     opt.counts = {}
     opt.openCard = nil
@@ -1150,15 +1258,19 @@ local function RefreshMetaBuilds()
     Shown(opt.exportButton, false)
     Shown(opt.importButton, false)
     Shown(opt.defaultButton, false)
+    Shown(opt.autoRotButton, false)
+    Shown(opt.planResetButton, false)
+    Shown(opt.planPointsLabel, false)
 
     Shown(opt.metaSpecBar, true)
+    Shown(opt.metaCatBar, true)
     Shown(opt.metaTitle, true)
     Shown(opt.metaCopyLink, true)
-    Shown(opt.metaOrderBox, true)
+    Shown(opt.metaRotBox, true)
     if opt.listScroll then
         opt.listScroll:ClearAllPoints()
-        opt.listScroll:SetPoint("TOPLEFT", 6, -34)
-        opt.listScroll:SetPoint("BOTTOMRIGHT", -28, 6)
+        opt.listScroll:SetPoint("TOPLEFT", 6, -64)
+        opt.listScroll:SetPoint("BOTTOMRIGHT", -28, 214)
     end
     if opt.treeHost then
         opt.treeHost:ClearAllPoints()
@@ -1166,7 +1278,10 @@ local function RefreshMetaBuilds()
         opt.treeHost:SetPoint("BOTTOMRIGHT", -8, 92)
     end
     if opt.frame then opt.frame:SetWidth(1180) end
-    if opt.buildsButton then opt.buildsButton:SetText("My Plans") end
+    if opt.buildsButton then
+        opt.buildsButton:SetWidth(118)
+        opt.buildsButton:SetText("Manual (Plans)")
+    end
 
     local class = ns.Class()
     local trees = (class and ns.TREES and ns.TREES[class]) or {}
@@ -1211,15 +1326,52 @@ local function RefreshMetaBuilds()
     end
     for i = #trees + 1, #opt.metaSpecButtons do opt.metaSpecButtons[i]:Hide() end
 
-    local allBuilds = ns.BuildList and ns.BuildList() or {}
+    local cats = ns.META_CATEGORIES or {
+        { key = "leveling", label = "Leveling" },
+        { key = "pve", label = "PvE" },
+        { key = "pvp", label = "PvP" },
+    }
+    local catOk = false
+    for i = 1, #cats do
+        if cats[i].key == opt.metaCat then catOk = true end
+    end
+    if not catOk then opt.metaCat = "pve" end
+    local cat = opt.metaCat
+
+    opt.metaCatButtons = opt.metaCatButtons or {}
+    local catW = math.floor((248 - math.max(0, #cats - 1) * 4) / math.max(1, #cats))
+    for i = 1, #cats do
+        local entry = cats[i]
+        local b = opt.metaCatButtons[i]
+        if not b then
+            b = Button(opt.metaCatBar, "", catW, function(self)
+                opt.metaCat = self.catKey
+                opt.metaBuild = nil
+                opt.metaShowRot = false
+                ns.RefreshOptions()
+            end)
+            b:SetHeight(22)
+            opt.metaCatButtons[i] = b
+        end
+        b:Show()
+        b.catKey = entry.key
+        b.rhSelected = entry.key == cat
+        b:SetText(entry.label)
+        b:SetWidth(catW)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", (i - 1) * (catW + 4), 0)
+        ns.UIPaint(b, b.rhSelected)
+    end
+    for i = #cats + 1, #opt.metaCatButtons do opt.metaCatButtons[i]:Hide() end
+
+    local catNames = { leveling = "Leveling", pve = "PvE", pvp = "PvP" }
+    local allBuilds = ns.PresetList and ns.PresetList(class, spec, cat) or {}
     local shownBuilds = {}
     local pickedValid = false
     for i = 1, #allBuilds do
         local b = allBuilds[i]
-        if b.spec == spec and not (b.title and b.title:find("^RH ")) then
-            shownBuilds[#shownBuilds + 1] = b
-            if b == opt.metaBuild then pickedValid = true end
-        end
+        shownBuilds[#shownBuilds + 1] = b
+        if b == opt.metaBuild then pickedValid = true end
     end
     if not pickedValid then
         opt.metaBuild = nil
@@ -1247,11 +1399,58 @@ local function RefreshMetaBuilds()
         button.planId = nil
         button.entryId = nil
         button.rhSelected = item == opt.metaBuild
-        button.tipTitle = item.title
-        button.tipBody = item.text
+        local catKey = (ns.PresetCategory and ns.PresetCategory(item)) or item.category or "pve"
+        local compat = ns.CheckBuildCompatibility and ns.CheckBuildCompatibility(item) or nil
+        button.tipTitle = (item.title or "Build") .. (item.points and ("  (" .. item.points .. ")") or "")
+        local tipMeta = {
+            { label = "Category:", value = catNames[catKey] or catKey, r = 0.85, g = 0.9, b = 1 },
+            { label = "Source:", value = item.source or "Unknown", r = 1, g = 0.88, b = 0.45 },
+        }
+        if item.author and item.author ~= "" then
+            tipMeta[#tipMeta + 1] = { label = "Author:", value = item.author, r = 1, g = 1, b = 1 }
+        end
+        local pubDate = item.published or item.verified
+        if pubDate and pubDate ~= "" then
+            tipMeta[#tipMeta + 1] = { label = "Published:", value = pubDate, r = 0.85, g = 0.9, b = 1 }
+        end
+        if item.gameVersion and item.gameVersion ~= "" then
+            local vr, vg, vb = 0.55, 0.95, 0.65
+            if compat and compat.status == "broken" then
+                vr, vg, vb = 1, 0.35, 0.35
+            elseif compat and compat.status == "warn" then
+                vr, vg, vb = 1, 0.82, 0.25
+            end
+            tipMeta[#tipMeta + 1] = { label = "Game Version:", value = "WoW " .. item.gameVersion, r = vr, g = vg, b = vb }
+        end
+        if item.consensus and item.consensus ~= "" then
+            tipMeta[#tipMeta + 1] = { label = "Consensus:", value = item.consensus, r = 0.52, g = 0.95, b = 0.65 }
+        end
+        if compat and compat.status == "broken" and compat.reason then
+            button.tipAlert = { text = compat.reason, r = 1, g = 0.35, b = 0.35 }
+        elseif compat and compat.status == "warn" and compat.reason then
+            button.tipAlert = { text = compat.reason, r = 1, g = 0.82, b = 0.25 }
+        else
+            button.tipAlert = nil
+        end
+        button.tipMeta = tipMeta
+        button.tipBody = item.text or ""
+        button.tipFooter = "Click to preview · Copy link for source URL"
         button.label:SetText(item.title or "Build")
-        button.sub:SetText(item.points or (item.kind == "tank" and "Tank" or "Meta"))
-        button.sub:SetTextColor(item == opt.metaBuild and 1 or 0.62, item == opt.metaBuild and 0.82 or 0.62, item == opt.metaBuild and 0.25 or 0.66)
+        local subLabel = (item.variation and item.variation ~= item.points)
+            and (item.variation .. " (" .. (item.points or "") .. ")")
+            or (item.points or (item.kind == "tank" and "Tank" or "Meta"))
+        if compat and compat.status == "broken" then
+            subLabel = "[!] " .. subLabel
+            button.sub:SetText(subLabel)
+            button.sub:SetTextColor(1, 0.38, 0.38)
+        elseif compat and compat.status == "warn" then
+            subLabel = "[v] " .. subLabel
+            button.sub:SetText(subLabel)
+            button.sub:SetTextColor(1, 0.82, 0.25)
+        else
+            button.sub:SetText(subLabel)
+            button.sub:SetTextColor(item == opt.metaBuild and 1 or 0.62, item == opt.metaBuild and 0.82 or 0.62, item == opt.metaBuild and 0.25 or 0.66)
+        end
         PaintListRow(button, button.rhSelected, false)
         button:ClearAllPoints()
         button:SetPoint("TOPLEFT", 0, y)
@@ -1263,25 +1462,51 @@ local function RefreshMetaBuilds()
 
     local build = opt.metaBuild
     opt.useButton:SetWidth(124)
-    opt.useButton:SetText("Copy to plans")
+    opt.useButton:SetText("Activate Preset")
     SetButtonEnabled(opt.useButton, build ~= nil)
     SetButtonEnabled(opt.metaCopyLink, build ~= nil and build.url ~= nil)
+    RenderMetaRotBox(build)
     if build then
-        opt.metaTitle:SetText((build.title or "Build") .. (build.points and ("  (" .. build.points .. ")") or ""))
+        local titleText = (build.title or "Build") .. (build.points and ("  (" .. build.points .. ")") or "")
+        if build.source and build.source ~= "" then
+            titleText = titleText .. "  |cff9aa8b8[" .. build.source .. "]|r"
+        end
+        opt.metaTitle:SetText(titleText)
+        local creditNote = ""
+        if build.author and build.author ~= "" then
+            creditNote = "Author: " .. build.author
+        end
+        if build.consensus and build.consensus ~= "" then
+            creditNote = (creditNote ~= "" and (creditNote .. " | ") or "") .. build.consensus
+        end
+        local buildCompat = ns.CheckBuildCompatibility and ns.CheckBuildCompatibility(build) or nil
+        local warnPrefix = ""
+        if buildCompat and buildCompat.status == "broken" and buildCompat.reason then
+            warnPrefix = "|cffff4c4c" .. buildCompat.reason .. "|r  "
+        elseif buildCompat and buildCompat.status == "warn" and buildCompat.reason then
+            warnPrefix = "|cffffd140" .. buildCompat.reason .. "|r  "
+        end
+        Shown(opt.metaRotBox, true)
+        Shown(opt.metaOrderBox, true)
         if opt.treeHost and ns.RenderBuildTrees then
             opt.treeHost:Show()
             local note = ns.RenderBuildTrees(opt.treeHost, build) or ""
-            opt.hint:SetText(note)
+            if creditNote ~= "" then
+                note = (note ~= "" and (note .. "  |  ") or "") .. creditNote
+            end
+            opt.hint:SetText(warnPrefix .. note)
         elseif opt.treeHost then
             opt.treeHost:Hide()
-            opt.hint:SetText("")
+            opt.hint:SetText(warnPrefix .. creditNote)
         end
         RenderMetaOrderStrip(build)
     else
-        opt.metaTitle:SetText("No builds for this spec")
+        Shown(opt.metaRotBox, true)
+        Shown(opt.metaOrderBox, true)
+        opt.metaTitle:SetText("No verified guide for this category")
         if opt.treeHost then opt.treeHost:Hide() end
         RenderMetaOrderStrip(nil)
-        opt.hint:SetText("No meta builds found for this specialization.")
+        opt.hint:SetText("No verified official guide exists yet for this specialization and category.")
     end
 end
 
@@ -1293,7 +1518,10 @@ local function RefreshTalents()
     HideMetaWidgets()
     Shown(opt.newButton, true)
     Shown(opt.copyButton, true)
-    if opt.buildsButton then opt.buildsButton:SetText("Meta Builds") end
+    if opt.buildsButton then
+        opt.buildsButton:SetWidth(118)
+        opt.buildsButton:SetText("Assisted (Meta)")
+    end
     opt.counts = {}
     opt.openCard = nil
     opt.entry = nil
@@ -1326,6 +1554,13 @@ local function RefreshTalents()
     end
     if not found then opt.talentId = visible[1] and visible[1].id or nil end
 
+    local cap = (ns.TalentPointLimit and ns.TalentPointLimit()) or 51
+    local plan = opt.talentId and ns.FindTalentPlan(opt.talentId) or nil
+    if plan then
+        if ns.TrimTalentPlan then ns.TrimTalentPlan(plan)
+        elseif ns.ClampTalentPlan then ns.ClampTalentPlan(plan) end
+    end
+
     local y = 0
     for i = 1, #visible do
         local item = visible[i]
@@ -1337,14 +1572,16 @@ local function RefreshTalents()
         button:Show()
         button.build = nil
         button.tipTitle = nil
+        button.tipMeta = nil
+        button.tipAlert = nil
         button.tipBody = nil
+        button.tipFooter = nil
         button.planId = item.id
         button.entryId = nil
         button.rhSelected = item.id == opt.talentId
         button.label:SetText(item.name or "My talents")
         local points = ns.TalentPlanPoints and ns.TalentPlanPoints(item) or 0
-        local limit = ns.TalentPointLimit and ns.TalentPointLimit()
-        local pointsText = limit and (points .. " / " .. limit) or (points .. " points")
+        local pointsText = points .. " / " .. cap
         local isDef = defaultId and item.id == defaultId
         if isDef then
             pointsText = "Default · " .. pointsText
@@ -1362,13 +1599,25 @@ local function RefreshTalents()
     for i = #visible + 1, #opt.listButtons do opt.listButtons[i]:Hide() end
     opt.listChild:SetSize(236, math.max(40, -y))
 
-    local plan = opt.talentId and ns.FindTalentPlan(opt.talentId) or nil
+    local used = plan and ns.TalentPlanPoints and ns.TalentPlanPoints(plan) or 0
     Shown(opt.name, plan ~= nil)
     Shown(opt.tag, plan ~= nil)
     Shown(opt.deleteButton, plan ~= nil)
     Shown(opt.defaultButton, plan ~= nil)
+    Shown(opt.autoRotButton, true)
+    Shown(opt.planResetButton, plan ~= nil)
+    Shown(opt.planPointsLabel, plan ~= nil)
     SetButtonEnabled(opt.useButton, plan ~= nil)
     SetButtonEnabled(opt.exportButton, plan ~= nil)
+    SetButtonEnabled(opt.planResetButton, plan ~= nil and used > 0)
+    if opt.planPointsLabel and plan then
+        opt.planPointsLabel:SetText(string.format("%d / %d", used, cap))
+        if used >= cap then
+            opt.planPointsLabel:SetTextColor(0.45, 0.95, 0.55)
+        else
+            opt.planPointsLabel:SetTextColor(1, 0.82, 0.25)
+        end
+    end
     opt.name:SetText(plan and plan.name or "")
     if plan then opt.name:Enable() else opt.name:Disable() end
     opt.tag:SetText("Talent plan")
@@ -1377,19 +1626,23 @@ local function RefreshTalents()
         opt.defaultButton:SetText(chosen and "Is Default" or "Set Default")
         SetButtonEnabled(opt.defaultButton, plan ~= nil and not chosen)
     end
+    if opt.autoRotButton then
+        local autoId = ns.AUTO_ROTATION_ID or "auto:talents"
+        local isAutoSel = ns.SelectedId and ns.SelectedId("rotation") == autoId
+        opt.autoRotButton:SetText(isAutoSel and "Auto Rotation active" or "Use Auto Rotation")
+        SetButtonEnabled(opt.autoRotButton, not isAutoSel)
+    end
     AnchorFooterButtons()
     if opt.frame then opt.frame:SetWidth(1180) end
     if opt.stepScroll then opt.stepScroll:Hide() end
     local trees = ns.ReadTalentTrees and ns.ReadTalentTrees() or nil
     Shown(opt.talentEmpty, not plan)
     if plan and trees and opt.treeHost and ns.RenderBuildTrees then
-        if ns.TrimTalentPlan then ns.TrimTalentPlan(plan)
-        elseif ns.ClampTalentPlan then ns.ClampTalentPlan(plan) end
         opt.treeHost:Show()
         local note = ns.RenderBuildTrees(opt.treeHost, {
             title = plan.name or "My talents",
             ranks = plan.ranks or {},
-            pointLimit = ns.TalentPointLimit and ns.TalentPointLimit() or nil,
+            pointLimit = cap,
         }, EditPlanTalent)
         opt.hint:SetText(note or "")
     else
@@ -1460,19 +1713,27 @@ function ns.RefreshOptions()
         if opt.talentEmpty then opt.talentEmpty:Hide() end
     end
     if isPanelTab then
+        Shown(opt.autoBanner, false)
         Shown(opt.deleteButton, false)
         Shown(opt.exportButton, false)
         Shown(opt.importButton, false)
         Shown(opt.defaultButton, false)
+        Shown(opt.autoRotButton, false)
+        Shown(opt.planResetButton, false)
+        Shown(opt.planPointsLabel, false)
         if opt.treeHost then opt.treeHost:Hide() end
         opt.frame:SetWidth(920)
         if ns.RefreshSettingsPanel then ns.RefreshSettingsPanel() end
         return
     end
     if KIND == "talents" then
+        Shown(opt.autoBanner, false)
         RefreshTalents()
         return
     end
+    Shown(opt.autoRotButton, false)
+    Shown(opt.planResetButton, false)
+    Shown(opt.planPointsLabel, false)
     if opt.treeHost then opt.treeHost:Hide() end
     if opt.stepScroll then opt.stepScroll:Show() end
     Shown(opt.name, true)
@@ -1517,7 +1778,10 @@ function ns.RefreshOptions()
         button:Show()
         button.build = nil
         button.tipTitle = nil
+        button.tipMeta = nil
+        button.tipAlert = nil
         button.tipBody = nil
+        button.tipFooter = nil
         button.planId = nil
         button.entryId = item.id
         button.rhSelected = item.id == opt.pickedId
@@ -1535,6 +1799,9 @@ function ns.RefreshOptions()
                 end
                 button.sub:SetText("Assigned · " .. table.concat(names, ", "))
                 button.sub:SetTextColor(0.95, 0.72, 0.35)
+            elseif item.auto then
+                button.sub:SetText("From your talents · PvE (Beta)")
+                button.sub:SetTextColor(0.95, 0.8, 0.35)
             elseif item.builtin then
                 button.sub:SetText("Built in")
                 button.sub:SetTextColor(0.62, 0.62, 0.66)
@@ -1553,12 +1820,21 @@ function ns.RefreshOptions()
     opt.listChild:SetSize(236, math.max(40, -y))
 
     local editable = entry and not entry.builtin
+    local isAuto = KIND == "rotation" and entry and entry.auto
     opt.name:SetText(entry and entry.name or "")
     if editable then opt.name:Enable() else opt.name:Disable() end
-    opt.tag:SetText(entry and entry.builtin and "Built in" or "Custom")
+    opt.tag:SetText(isAuto and "Auto · Beta" or (entry and entry.builtin and "Built in" or "Custom"))
     Shown(opt.deleteButton, editable)
+    Shown(opt.autoBanner, isAuto)
+    if opt.stepScroll then
+        opt.stepScroll:ClearAllPoints()
+        opt.stepScroll:SetPoint("TOPLEFT", 8, isAuto and -88 or -46)
+        opt.stepScroll:SetPoint("BOTTOMRIGHT", -28, 36)
+    end
     AnchorFooterButtons()
-    if entry and entry.builtin and KIND == "situation" then
+    if isAuto then
+        opt.hint:SetText("Updates automatically when your talents change. Click Duplicate to customize your own copy.")
+    elseif entry and entry.builtin and KIND == "situation" then
         opt.hint:SetText("Built-in blocks: blue interrupt, orange shield, green dispel, violet root. Duplicate to edit. " .. className .. ".")
     elseif entry and not entry.builtin and KIND == "rotation" then
         opt.hint:SetText("Open a block, then Rules, for the same conditions as a built-in list. Right click clears a rule. Shift click sets its spell. " .. className .. ".")
@@ -1650,7 +1926,21 @@ function ns.BuildOptions()
     opt.useButton = NativeButton(frame, "Use this", 104, 22, function()
         if KIND == "talents" and TALENT_VIEW == "meta" then
             local build = opt.metaBuild
-            if not build or not ns.CopyBuildToTalentPlan then return end
+            if not build then return end
+            if ns.ActivateMetaPreset then
+                local plan, rot, reason = ns.ActivateMetaPreset(build)
+                if not plan then
+                    ns.Print(reason or "Could not activate this preset.")
+                    return
+                end
+                local points = ns.TalentPlanPoints and ns.TalentPlanPoints(plan) or 0
+                local rotSteps = rot and rot.steps and #rot.steps or 0
+                ns.Print("Activated preset " .. (build.title or "Build") .. " (" .. points .. " talent points, " .. rotSteps .. " rotation steps).")
+                opt.talentId = plan.id
+                ns.RefreshOptions()
+                return
+            end
+            if not ns.CopyBuildToTalentPlan then return end
             local plan, reason = ns.CopyBuildToTalentPlan(build)
             if not plan then
                 ns.Print(reason or "Could not copy this build.")
@@ -1658,9 +1948,6 @@ function ns.BuildOptions()
             end
             local points = ns.TalentPlanPoints and ns.TalentPlanPoints(plan) or 0
             ns.Print("Copied " .. (plan.name or "the build") .. " into your talent plans (" .. points .. " points).")
-            if plan.skipped and plan.skipped > 0 then
-                ns.Print(plan.skipped .. " points did not match this client's talents and were left out.")
-            end
             TALENT_VIEW = "plans"
             opt.talentId = plan.id
             ns.RefreshOptions()
@@ -1684,7 +1971,7 @@ function ns.BuildOptions()
     opt.useButton:SetPoint("TOPRIGHT", -14, -31)
     opt.useButton:SetFrameLevel(headerLevel)
 
-    opt.buildsButton = NativeButton(frame, "Meta Builds", 104, 22, function()
+    opt.buildsButton = NativeButton(frame, "Assisted (Meta)", 118, 22, function()
         TALENT_VIEW = (TALENT_VIEW == "meta") and "plans" or "meta"
         ns.RefreshOptions()
     end)
@@ -1704,6 +1991,12 @@ function ns.BuildOptions()
     metaSpecBar:SetHeight(24)
     metaSpecBar:Hide()
     opt.metaSpecBar = metaSpecBar
+    local metaCatBar = CreateFrame("Frame", nil, left)
+    metaCatBar:SetPoint("TOPLEFT", 6, -34)
+    metaCatBar:SetPoint("TOPRIGHT", -6, -34)
+    metaCatBar:SetHeight(24)
+    metaCatBar:Hide()
+    opt.metaCatBar = metaCatBar
     local listScroll, listChild = Scroll(left)
     listScroll:SetPoint("TOPLEFT", 6, -6)
     listScroll:SetPoint("BOTTOMRIGHT", -28, 6)
@@ -1743,6 +2036,40 @@ function ns.BuildOptions()
     opt.tag:SetPoint("LEFT", opt.name, "RIGHT", 10, 0)
     opt.tag:SetText("Built in")
 
+    opt.planResetButton = NativeButton(right, "Reset", 68, 22, function()
+        local plan = opt.talentId and ns.FindTalentPlan and ns.FindTalentPlan(opt.talentId)
+        if not plan then return end
+        plan.ranks = {}
+        plan.order = {}
+        ns.RefreshOptions()
+        if ns.RefreshTalentWindow then ns.RefreshTalentWindow() end
+    end)
+    opt.planResetButton:SetPoint("TOPRIGHT", right, "TOPRIGHT", -14, -14)
+    opt.planResetButton:Hide()
+
+    opt.planPointsLabel = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    opt.planPointsLabel:SetPoint("RIGHT", opt.planResetButton, "LEFT", -12, 0)
+    opt.planPointsLabel:SetJustifyH("RIGHT")
+    opt.planPointsLabel:Hide()
+
+    local autoBanner = CreateFrame("Frame", nil, right, "BackdropTemplate")
+    autoBanner:SetPoint("TOPLEFT", 8, -46)
+    autoBanner:SetPoint("TOPRIGHT", -8, -46)
+    autoBanner:SetHeight(38)
+    autoBanner:SetBackdrop(FLAT)
+    autoBanner:SetBackdropColor(0.16, 0.12, 0.04, 0.9)
+    autoBanner:SetBackdropBorderColor(0.85, 0.65, 0.2, 0.8)
+    local autoBannerText = autoBanner:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    autoBannerText:SetPoint("TOPLEFT", 8, -5)
+    autoBannerText:SetPoint("BOTTOMRIGHT", -8, 5)
+    autoBannerText:SetJustifyH("LEFT")
+    autoBannerText:SetJustifyV("MIDDLE")
+    if autoBannerText.SetWordWrap then autoBannerText:SetWordWrap(true) end
+    autoBannerText:SetText(ns.AUTO_APL_DISCLAIMER or "Experimental PvE rotation built automatically from your current talents. PvP is not supported.")
+    autoBannerText:SetTextColor(1, 0.86, 0.45)
+    autoBanner:Hide()
+    opt.autoBanner = autoBanner
+
     local stepScroll, stepChild = Scroll(right)
     stepScroll:SetPoint("TOPLEFT", 8, -46)
     stepScroll:SetPoint("BOTTOMRIGHT", -28, 36)
@@ -1755,7 +2082,7 @@ function ns.BuildOptions()
 
     local metaTitle = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     metaTitle:SetPoint("TOPLEFT", 14, -12)
-    metaTitle:SetPoint("RIGHT", right, "RIGHT", -120, 0)
+    metaTitle:SetPoint("RIGHT", right, "RIGHT", -118, 0)
     metaTitle:SetJustifyH("LEFT")
     metaTitle:SetTextColor(1, 0.82, 0.25)
     metaTitle:Hide()
@@ -1768,6 +2095,30 @@ function ns.BuildOptions()
     metaCopyLink:SetPoint("TOPRIGHT", -14, -10)
     metaCopyLink:Hide()
     opt.metaCopyLink = metaCopyLink
+
+    local metaRotBox = CreateFrame("Frame", nil, left, "BackdropTemplate")
+    metaRotBox:SetPoint("BOTTOMLEFT", 6, 6)
+    metaRotBox:SetPoint("BOTTOMRIGHT", -6, 6)
+    metaRotBox:SetHeight(204)
+    ApplyInset(metaRotBox)
+    local metaRotHeader = metaRotBox:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    metaRotHeader:SetPoint("TOPLEFT", 8, -6)
+    metaRotHeader:SetText("Rotation priority")
+    metaRotHeader:SetTextColor(1, 0.82, 0.25)
+    local metaRotScroll, metaRotChild = Scroll(metaRotBox)
+    metaRotScroll:SetPoint("TOPLEFT", 4, -22)
+    metaRotScroll:SetPoint("BOTTOMRIGHT", -24, 4)
+    local metaRotText = metaRotChild:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    metaRotText:SetPoint("TOPLEFT", 4, -4)
+    metaRotText:SetWidth(204)
+    metaRotText:SetJustifyH("LEFT")
+    metaRotText:SetJustifyV("TOP")
+    if metaRotText.SetWordWrap then metaRotText:SetWordWrap(true) end
+    metaRotBox:Hide()
+    opt.metaRotBox = metaRotBox
+    opt.metaRotScroll = metaRotScroll
+    opt.metaRotChild = metaRotChild
+    opt.metaRotText = metaRotText
 
     local orderBox = CreateFrame("Frame", nil, right, "BackdropTemplate")
     orderBox:SetPoint("BOTTOMLEFT", 8, 30)
@@ -1923,6 +2274,17 @@ function ns.BuildOptions()
     end)
     opt.defaultButton:SetPoint("LEFT", opt.importButton, "RIGHT", 6, 0)
     opt.defaultButton:Hide()
+    opt.autoRotButton = NativeButton(frame, "Use Auto Rotation", 136, 22, function()
+        if KIND ~= "talents" or not ns.SetSelected then return end
+        local autoId = ns.AUTO_ROTATION_ID or "auto:talents"
+        ns.SetSelected("rotation", autoId)
+        local slotKey = (ns.ActiveSpecSlot and ns.ActiveSpecSlot()) or ""
+        local slotLabel = (ns.SpecSlotLabel and slotKey ~= "" and ns.SpecSlotLabel(slotKey)) or "current spec"
+        ns.Print("Auto Rotation active for " .. slotLabel .. ".")
+        ns.RefreshOptions()
+    end)
+    opt.autoRotButton:SetPoint("LEFT", opt.defaultButton, "RIGHT", 6, 0)
+    opt.autoRotButton:Hide()
 
     ns.BuildSpellPicker(frame)
     ns.BuildTransfer(frame)

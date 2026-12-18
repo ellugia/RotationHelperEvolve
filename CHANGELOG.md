@@ -2,6 +2,27 @@
 
 Todos los cambios notables de **RotationHelperEvolve** se documentan en este archivo.
 
+## [1.9.9-evolve.5] - 2026-12-18
+
+### Habilidades raciales (`Data/SpellData.lua`, `Data/Rotations.lua`, `Engine/Engine.lua`, `Engine/Buffs.lua`, `Engine/Immunity.lua`, `Game/SpellBook.lua`, `UI/Glow.lua`)
+- Soporte integrado para habilidades raciales ofensivas, defensivas y de recursos en todas las rotaciones y evaluaciones del motor de combate.
+
+### Catálogo de Meta Builds y pipeline de actualización (`Talents/Builds.lua`, `Options/Options.lua`, `CREDITS.md`, `.pkgmeta`, `tools/`)
+- Catálogo unificado de **166 presets** para las 9 clases y 27 especializaciones ordenados por `Leveling`, `PvE` y `PvP`, con atribución completa (autor, fuente, fecha de publicación y versión del juego), detección automática de consenso entre guías y avisos visuales por desfase de versión o talentos.
+- Botón `Copy link`, vista de prioridad de rotación integrada en la esquina inferior izquierda de `Meta Builds` con desplazamiento independiente y archivos de crédito/empaquetado (`CREDITS.md`, `.pkgmeta`).
+- Pipeline reproducible de extracción y validación en `tools/` (`sync_wowsims.ps1`, `external_guides.json`, `build_presets.ps1`, `UPDATE_PROTOCOL.md` y snapshots en `tools/sources/`).
+
+### Auto Rotation basada en talentos (`Data/Rotations.lua`, `Engine/Custom.lua`, `Engine/Engine.lua`, `Game/Spec.lua`, `Options/Options.lua`)
+- Generador dinámico `Auto Rotation` basado en los talentos activos del jugador, con evaluación de condiciones por talento (`step.talent` / `step.noTalent`), aviso general de fiabilidad y acceso directo `Use Auto Rotation` desde planes manuales.
+
+### Asistente de leveleo y árboles de talentos (`Talents/TalentWindow.lua`, `Talents/Trees.lua`, `Core/Core.lua`, `Options/SettingsTab.lua`, `Options/Options.lua`)
+- Barra inteligente integrada en la ventana de talentos del juego (`talentHelper`, activa por defecto solo cuando hay puntos sin gastar): barra inferior centrada entre separadores simétricos, brillo animado nativo (`ProcLoop`) sobre el siguiente talento recomendado y aviso en el chat al subir de nivel.
+- Tooltips nativos con descripción y escalado dinámico por rango (`GameTooltip:SetTraitEntry`) con refresco inmediato tras cada clic.
+- Botón `Reset`, contador superior derecho `XX / 51` y límite duro de `51` puntos en planes manuales, copia de builds y recorte automático.
+
+### Verificación
+- Validación completa con `luac5.1` (`19/19`), `luacheck` (`0` warnings / `0` errors) y las 8 suites de pruebas automatizadas en Lua (`TESTS_FAILED=0`).
+
 ## [1.9.9-evolve.4] - 2026-12-17
 
 ### Asignación por spec y Dual Spec (`Game/Spec.lua`, `Engine/Custom.lua`, `Core/Core.lua`, `Options/Options.lua`)

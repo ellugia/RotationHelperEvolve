@@ -4,6 +4,9 @@ local BLUE = { 0.35, 0.8, 1 }
 local GREEN = { 0.3, 1, 0.45 }
 local ORANGE = { 1, 0.5, 0.15 }
 local VIOLET = { 0.72, 0.45, 1 }
+local AUTO_ID = "auto:talents"
+ns.AUTO_ROTATION_ID = AUTO_ID
+local autoCache = { sig = nil, steps = nil }
 
 local FORM_OF = {
     ["Cat Form"] = "cat",
@@ -115,12 +118,40 @@ end
 
 local function ValidRotationId(class, id)
     if type(id) ~= "string" or id == "" then return false end
+    if id == AUTO_ID then
+        return class ~= nil and ns.GenerateAutoAPL ~= nil
+    end
     if id:find("^builtin:") then
         local key = id:sub(9)
         return class and ns.ROTATIONS and ns.ROTATIONS[class] and ns.ROTATIONS[class][key] ~= nil or false
     end
     local item = ns.FindLibrary(id)
     return item ~= nil and item.class == class and item.kind == "rotation"
+end
+
+function ns.AutoAPLSteps(class, specHint)
+    local cls = class or (ns.Class and ns.Class())
+    if not cls or not ns.GenerateAutoAPL then return {} end
+    local specKey = specHint or (ns.ActiveSpec and ns.ActiveSpec()) or (ns.Spec and ns.Spec()) or ""
+    local ranks = ns.PlayerTalentRanks and ns.PlayerTalentRanks() or {}
+    local p1, p2, p3 = 0, 0, 0
+    if ns.TalentPoints then
+        p1, p2, p3 = ns.TalentPoints()
+        p1, p2, p3 = p1 or 0, p2 or 0, p3 or 0
+    end
+    local keys = {}
+    for k, v in pairs(ranks) do
+        if (v or 0) > 0 then keys[#keys + 1] = tostring(k) .. "=" .. tostring(v) end
+    end
+    table.sort(keys)
+    local sig = cls .. "|" .. tostring(specKey) .. "|" .. p1 .. "/" .. p2 .. "/" .. p3 .. "|" .. table.concat(keys, ",")
+    if autoCache.sig == sig and type(autoCache.steps) == "table" then
+        return autoCache.steps
+    end
+    local steps = ns.GenerateAutoAPL(cls, ranks, { p1, p2, p3 }, specKey) or {}
+    autoCache.sig = sig
+    autoCache.steps = steps
+    return steps
 end
 
 function ns.SelectedId(kind, specOrSlot)
@@ -209,6 +240,9 @@ function ns.ActiveRotationLabel()
     local specKey = (ns.ActiveSpec and ns.ActiveSpec()) or (ns.Spec and ns.Spec())
     local id = ns.SelectedId("rotation", specKey)
     if type(id) == "string" then
+        if id == AUTO_ID then
+            return "Auto Rotation"
+        end
         if id:find("^builtin:") then
             local key = id:sub(9)
             return (ns.SPEC_NAMES and ns.SPEC_NAMES[key]) or key
@@ -223,7 +257,7 @@ end
 
 function ns.SelectedLibrary(kind)
     local id = ns.SelectedId(kind)
-    if not id or id:find("^builtin") then return nil end
+    if not id or id == AUTO_ID or id:find("^builtin") then return nil end
     local item = ns.FindLibrary(id)
     if item and item.class == ns.Class() and item.kind == kind then return item end
 end
@@ -233,6 +267,9 @@ function ns.StepsFor(class, spec)
     local item = ns.SelectedLibrary("rotation")
     if item and item.class == class and type(item.steps) == "table" then return item.steps end
     local id = ns.SelectedId("rotation", spec)
+    if id == AUTO_ID then
+        return ns.AutoAPLSteps(class, specKey)
+    end
     if type(id) == "string" and id:find("^builtin:") then
         local key = id:sub(9)
         if ns.ROTATIONS[class] and ns.ROTATIONS[class][key] then return ns.ROTATIONS[class][key] end
@@ -417,6 +454,17 @@ end
 function ns.RotationEntries(class, kind)
     local list = {}
     if kind == "rotation" then
+        if ns.GenerateAutoAPL then
+            list[#list + 1] = {
+                id = AUTO_ID,
+                builtin = true,
+                auto = true,
+                kind = "rotation",
+                class = class,
+                name = "Auto Rotation",
+                steps = ns.AutoAPLSteps(class),
+            }
+        end
         local specs = ns.BuiltinSpecs(class)
         for i = 1, #specs do
             local spec = specs[i]
@@ -487,19 +535,37 @@ local function DispelKind(types)
     return "magic"
 end
 
+local function KnowsSpell(spell)
+    return not ns.Knows or ns.Knows(spell)
+end
+
 local function SituationSeed(class)
     local steps = {}
     local interrupts = ns.INTERRUPTS and ns.INTERRUPTS[class] or {}
     for i = 1, #interrupts do
         steps[#steps + 1] = { spell = interrupts[i], when = "interrupt" }
     end
+    local rInt = ns.INTERRUPT_RACIALS or {}
+    for i = 1, #rInt do
+        if KnowsSpell(rInt[i]) then steps[#steps + 1] = { spell = rInt[i], when = "interrupt" } end
+    end
     local defs = ns.DEFENSIVES and ns.DEFENSIVES[class] or {}
     for i = 1, #defs do
         steps[#steps + 1] = { spell = defs[i].spell, when = "heavy" }
     end
+    local rDef = ns.DEFENSIVE_RACIALS or {}
+    for i = 1, #rDef do
+        if KnowsSpell(rDef[i].spell) then steps[#steps + 1] = { spell = rDef[i].spell, when = "heavy" } end
+    end
     local dispels = ns.DISPELS and ns.DISPELS[class] or {}
     for i = 1, #dispels do
         steps[#steps + 1] = { spell = dispels[i].spell, when = "dispel", dispel = DispelKind(dispels[i].types or {}) }
+    end
+    local rDisp = ns.DISPEL_RACIALS or {}
+    for i = 1, #rDisp do
+        if KnowsSpell(rDisp[i].spell) then
+            steps[#steps + 1] = { spell = rDisp[i].spell, when = "dispel", dispel = DispelKind(rDisp[i].types or {}) }
+        end
     end
     local roots = ns.ROOTS and ns.ROOTS[class] or {}
     for i = 1, #roots do
@@ -508,7 +574,15 @@ local function SituationSeed(class)
     end
     local racials = ns.ROOT_RACIALS or {}
     for i = 1, #racials do
-        steps[#steps + 1] = { spell = racials[i].spell, when = "root" }
+        if KnowsSpell(racials[i].spell) then
+            steps[#steps + 1] = { spell = racials[i].spell, when = "root" }
+        end
+    end
+    local rFear = ns.FEAR_RACIALS or {}
+    for i = 1, #rFear do
+        if KnowsSpell(rFear[i].spell) then
+            steps[#steps + 1] = { spell = rFear[i].spell, when = "root" }
+        end
     end
     return steps
 end
@@ -581,6 +655,12 @@ function ns.StepSummary(step)
     if step.ifReady then bits[#bits + 1] = "when " .. step.ifReady .. " is ready" end
     if step.unlessReady then bits[#bits + 1] = "unless " .. step.unlessReady .. " is ready" end
     if step.missing then bits[#bits + 1] = "before " .. step.missing end
+    if step.talent then
+        bits[#bits + 1] = "talent: " .. tostring(type(step.talent) == "table" and step.talent[1] or step.talent)
+    end
+    if step.noTalent then
+        bits[#bits + 1] = "no talent: " .. tostring(type(step.noTalent) == "table" and step.noTalent[1] or step.noTalent)
+    end
     if step.upTo then bits[#bits + 1] = "up to " .. step.upTo .. " stacks" end
     if step.stacksBelow then bits[#bits + 1] = "below " .. step.stacksBelow .. " stacks, from its turn" end
     if step.notRaid then bits[#bits + 1] = "not in a raid" end
@@ -854,4 +934,51 @@ function ns.ImportRotation(text)
     local library = Library()
     library[#library + 1] = item
     return item
+end
+
+function ns.ActivateMetaPreset(build)
+    local class = ns.Class and ns.Class()
+    if type(build) ~= "table" or not class then
+        return nil, nil, "No preset selected."
+    end
+    local title = build.title or "Preset"
+    local metaId = build.id or (class .. ":" .. (build.spec or "") .. ":" .. title)
+    local plan, err
+    if ns.CopyBuildToTalentPlan then
+        local plans = ns.TalentPlans and ns.TalentPlans() or {}
+        local existing
+        for i = 1, #plans do
+            if plans[i].metaId == metaId and (not plans[i].class or plans[i].class == class) then
+                existing = plans[i]
+                break
+            end
+        end
+        plan, err = ns.CopyBuildToTalentPlan(build, existing)
+        if not plan then return nil, nil, err end
+        plan.metaId = metaId
+        plan.name = "Meta: " .. title
+        if ns.SetDefaultTalentPlan then ns.SetDefaultTalentPlan(plan.id) end
+    end
+    local steps = ns.PresetSteps and ns.PresetSteps(build, class) or {}
+    local library = Library()
+    local rot
+    for i = 1, #library do
+        local item = library[i]
+        if item.kind == "rotation" and item.class == class and item.metaId == metaId then
+            rot = item
+            break
+        end
+    end
+    if not rot then
+        rot = ns.NewRotation("rotation")
+    end
+    if rot then
+        rot.metaId = metaId
+        rot.name = "Meta: " .. title
+        rot.steps = Clone(steps)
+        local slot = ns.ActiveSpecSlot and ns.ActiveSpecSlot()
+        ns.SetSelected("rotation", rot.id, slot)
+    end
+    if ns.Tick then ns.Tick(true) end
+    return plan, rot
 end

@@ -247,11 +247,14 @@ function ns.TestGlows()
     local slots = ns.BarSlots and ns.BarSlots() or {}
     local class = ns.Class and ns.Class() or nil
     local interrupts = AsSet(ns.INTERRUPTS and class and ns.INTERRUPTS[class])
+    for key in pairs(AsSet(ns.INTERRUPT_RACIALS)) do interrupts[key] = true end
     local dispels = AsSet(ns.DISPELS and class and ns.DISPELS[class], "spell")
+    for key in pairs(AsSet(ns.DISPEL_RACIALS, "spell")) do dispels[key] = true end
     local roots = AsSet(ns.ROOTS and class and ns.ROOTS[class], "spell")
-    local racials = AsSet(ns.ROOT_RACIALS, "spell")
-    for key in pairs(racials) do roots[key] = true end
+    for key in pairs(AsSet(ns.ROOT_RACIALS, "spell")) do roots[key] = true end
+    for key in pairs(AsSet(ns.FEAR_RACIALS, "spell")) do roots[key] = true end
     local shields = AsSet(ns.DEFENSIVES and class and ns.DEFENSIVES[class], "spell")
+    for key in pairs(AsSet(ns.DEFENSIVE_RACIALS, "spell")) do shields[key] = true end
     local stances = AsSet(ns.STANCE_SPELLS)
     local buffs = AsSet(ns.BUFF_SPELLS)
     local function kindOf(key)

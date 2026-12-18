@@ -607,6 +607,7 @@ local OFF_GCD_SPELLS = {
     ["Evasion"] = true, ["Cloak of Shadows"] = true, ["Deterrence"] = true,
     ["Barkskin"] = true, ["Frenzied Regeneration"] = true,
     ["Ice Block"] = true, ["Divine Shield"] = true, ["Divine Protection"] = true,
+    ["Blood Fury"] = true, ["Berserking"] = true, ["Stoneform"] = true, ["Will of the Forsaken"] = true,
 }
 
 function ns.IsOffGcdSpell(key)
@@ -2460,7 +2461,7 @@ local function RootIndex()
         if not kind and row.magic then kind = "magic" end
         local root = row.root
         if root == nil then root = true end
-        local info = { type = kind, root = root and true or false }
+        local info = { type = kind, root = root and true or false, fear = row.fear and true or false }
         if type(row.id) == "number" then rootById[row.id] = info end
         local function addName(name)
             local norm = ns.Norm(name)
@@ -2607,6 +2608,16 @@ function ns.Rooted(unit)
     if not saw then return nil end
     if magic then return "magic" end
     return "other"
+end
+
+function ns.Feared(unit)
+    if not unit or not UnitExists(unit) then return false end
+    local rows = HarmfulRows(unit)
+    for i = 1, #rows do
+        local info = rows[i].info
+        if info and info.fear then return true end
+    end
+    return false
 end
 
 function ns.InRaid()

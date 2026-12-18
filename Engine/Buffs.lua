@@ -778,6 +778,10 @@ local function Priest(unit, found)
         applicable = true
         addSelf(found, ConsiderCovered(unit, "Inner Fire", nil))
     end
+    if selfUnit and ns.Knows("Fear Ward") then
+        applicable = true
+        addSelf(found, ConsiderCovered(unit, "Fear Ward", nil))
+    end
     if selfUnit and Spec() == "shadow" and ns.Knows("Shadowform") then
         applicable = true
         addSelf(found, ConsiderCovered(unit, "Shadowform", nil))

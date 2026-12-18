@@ -297,7 +297,7 @@ local function ReadTraits()
             if not entryId and type(node.entryIDs) == "table" then
                 entryId = ns.V(node.entryIDs[1])
             end
-            local name, icon
+            local name, icon, spellId, desc
             if entryId and C_Traits.GetEntryInfo then
                 local entryOk, entry = ns.Call(C_Traits.GetEntryInfo, configId, entryId)
                 if entryOk and type(entry) == "table" then
@@ -306,7 +306,9 @@ local function ReadTraits()
                         local defOk, def = ns.Call(C_Traits.GetDefinitionInfo, defId)
                         if defOk and type(def) == "table" then
                             name = PlainText(def.overrideName)
-                            local spellName, spellIcon = SpellOf(ns.V(def.spellID))
+                            desc = PlainText(def.overrideDescription)
+                            spellId = ns.V(def.spellID)
+                            local spellName, spellIcon = SpellOf(spellId)
                             name = name or spellName
                             icon = spellIcon
                         end
@@ -315,7 +317,7 @@ local function ReadTraits()
             end
             if x and y and name then
                 raw[#raw + 1] = {
-                    x = x, y = y, name = name, icon = icon,
+                    x = x, y = y, name = name, icon = icon, entryId = entryId, spellId = spellId, desc = desc,
                     rank = rank, maxRank = maxRank, nodeId = nodes[i], edges = edges,
                 }
             end
@@ -353,6 +355,9 @@ local function ReadTraits()
             local talent = {
                 name = item.name,
                 icon = item.icon,
+                entryId = item.entryId,
+                spellId = item.spellId,
+                desc = item.desc,
                 tier = yIndex[item.y] or 1,
                 column = xIndex[item.x] or 1,
                 nodeId = item.nodeId,
@@ -580,6 +585,90 @@ local function RankMap(build)
     return map
 end
 
+local function ReadTooltipLines()
+    local n = GameTooltip.NumLines and GameTooltip:NumLines() or 0
+    local out = {}
+    for i = 1, n do
+        local fs = _G["GameTooltipTextLeft" .. i]
+        local txt = fs and fs.GetText and PlainText(fs:GetText())
+        if txt and txt ~= "" then
+            local r, g, b = 1, 0.82, 0
+            if fs.GetTextColor then
+                local cr, cg, cb = fs:GetTextColor()
+                if type(cr) == "number" then r, g, b = cr, cg, cb end
+            end
+            out[#out + 1] = { text = txt, r = r, g = g, b = b }
+        end
+    end
+    return out
+end
+
+local function ShowTalentTooltip(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    local nativeShown = false
+    if self.tab and self.talentIndex and GameTooltip.SetTalent then
+        local tipOk = pcall(GameTooltip.SetTalent, GameTooltip, self.tab, self.talentIndex)
+        if tipOk and ((not GameTooltip.NumLines) or GameTooltip:NumLines() > 0) then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("Plan: " .. tostring(self.rankText or ""), 1, 0.82, 0.2)
+            nativeShown = true
+        end
+    end
+    if not nativeShown and self.entryId and GameTooltip.SetTraitEntry then
+        local qRank = math.max(1, self.shownRank or 1)
+        GameTooltip:SetText(self.talentName or "", 1, 1, 1)
+        GameTooltip:AddLine("Rank " .. tostring(self.rankText or ""), 1, 1, 1)
+        local tipOk = pcall(GameTooltip.SetTraitEntry, GameTooltip, self.entryId, qRank)
+        if tipOk and ((not GameTooltip.NumLines) or GameTooltip:NumLines() > 0) then
+            local l1 = _G.GameTooltipTextLeft1
+            local t1 = l1 and l1.GetText and PlainText(l1:GetText())
+            if t1 ~= self.talentName then
+                local lines = ReadTooltipLines()
+                if GameTooltip.ClearLines then GameTooltip:ClearLines() end
+                GameTooltip:SetText(self.talentName or "", 1, 1, 1)
+                GameTooltip:AddLine("Rank " .. tostring(self.rankText or ""), 1, 1, 1)
+                if #lines > 0 then
+                    GameTooltip:AddLine(" ")
+                    for i = 1, #lines do
+                        GameTooltip:AddLine(lines[i].text, lines[i].r, lines[i].g, lines[i].b, true)
+                    end
+                end
+            end
+            nativeShown = true
+        end
+    end
+    if not nativeShown and self.spellId and GameTooltip.SetSpellByID then
+        local tipOk = pcall(GameTooltip.SetSpellByID, GameTooltip, self.spellId)
+        if tipOk and ((not GameTooltip.NumLines) or GameTooltip:NumLines() > 0) then
+            local l1 = _G.GameTooltipTextLeft1
+            local t1 = l1 and l1.GetText and PlainText(l1:GetText())
+            if t1 and t1 ~= "Passive" then
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine("Plan: " .. tostring(self.rankText or ""), 1, 0.82, 0.2)
+                nativeShown = true
+            end
+        end
+    end
+    if not nativeShown then
+        GameTooltip:SetText(self.talentName or "", 1, 1, 1)
+        GameTooltip:AddLine("Rank " .. tostring(self.rankText or ""), 1, 1, 1)
+        local desc = self.talentDesc
+        if (not desc or desc == "") and self.spellId and C_Spell and C_Spell.GetSpellDescription then
+            local dOk, dText = ns.Call(C_Spell.GetSpellDescription, self.spellId)
+            if dOk then desc = PlainText(dText) end
+        end
+        if desc and desc ~= "" then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(desc, 1, 0.82, 0, true)
+        end
+    end
+    if self.editable then
+        GameTooltip:AddLine("Left click adds a point. Right click removes one.", 0.8, 0.8, 0.8)
+    end
+    GameTooltip:Show()
+end
+
 function ns.RenderBuildTrees(parent, build, onClick)
     if not parent then return "Talent window is not ready." end
     parent.cols = parent.cols or {}
@@ -763,25 +852,7 @@ function ns.RenderBuildTrees(parent, build, onClick)
                     local rankFont, rankSize = button.rank:GetFont()
                     if rankFont then button.rank:SetFont(rankFont, math.min(rankSize or 10, 10), "OUTLINE") end
                 end
-                button:SetScript("OnEnter", function(self)
-                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                    if self.tab and self.talentIndex and GameTooltip.SetTalent then
-                        local tipOk = pcall(GameTooltip.SetTalent, GameTooltip, self.tab, self.talentIndex)
-                        if tipOk then
-                            if self.editable then
-                                GameTooltip:AddLine("Left click adds a point. Right click removes one.", 0.8, 0.8, 0.8)
-                            end
-                            GameTooltip:Show()
-                            return
-                        end
-                    end
-                    GameTooltip:SetText(self.talentName or "", 1, 0.82, 0.2)
-                    GameTooltip:AddLine(self.rankText or "", 1, 1, 1)
-                    if self.editable then
-                        GameTooltip:AddLine("Left click adds a point. Right click removes one.", 0.8, 0.8, 0.8)
-                    end
-                    GameTooltip:Show()
-                end)
+                button:SetScript("OnEnter", ShowTalentTooltip)
                 button:SetScript("OnLeave", function() GameTooltip:Hide() end)
                 col.buttons[i] = button
             end
@@ -814,7 +885,7 @@ function ns.RenderBuildTrees(parent, build, onClick)
             local open = gated and not atCap
             local state
             if talent.shown > 0 then
-                state = (talent.shown >= talent.maxRank) and "maxed" or "partial"
+                state = (talent.shown >= talent.maxRank or atCap) and "maxed" or "partial"
             elseif open then
                 state = "open"
             else
@@ -827,6 +898,9 @@ function ns.RenderBuildTrees(parent, build, onClick)
             button.rankText = talent.shown .. " / " .. talent.maxRank
             button.tab = talent.tab
             button.talentIndex = talent.index
+            button.entryId = talent.entryId
+            button.spellId = talent.spellId
+            button.talentDesc = talent.desc
             button.talentKey = ns.Norm(talent.name)
             if button.talentKey then parent.byTalentKey[button.talentKey] = button end
             button.talentOpen = open
@@ -837,6 +911,9 @@ function ns.RenderBuildTrees(parent, build, onClick)
                 button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
                 button:SetScript("OnClick", function(self, mouseButton)
                     onClick(self, mouseButton)
+                    if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(self) then
+                        ShowTalentTooltip(self)
+                    end
                 end)
             else
                 button:SetScript("OnClick", nil)
@@ -976,6 +1053,117 @@ function ns.TalentOrderSteps(build)
     return out
 end
 
+function ns.ClientGameVersion()
+    if type(GetBuildInfo) ~= "function" then return nil end
+    local ok, ver, _, _, toc = ns.Call(GetBuildInfo)
+    if not ok then return nil end
+    if type(ver) == "string" and ver ~= "" then return ver end
+    local num = tonumber(toc)
+    if num and num >= 10000 then
+        local major = math.floor(num / 10000)
+        local minor = math.floor((num % 10000) / 100)
+        local patch = num % 100
+        return major .. "." .. minor .. "." .. patch
+    end
+    return nil
+end
+
+function ns.CheckBuildCompatibility(build)
+    if type(build) ~= "table" then
+        return { status = "ok", issues = {} }
+    end
+    local liveVersion = ns.ClientGameVersion and ns.ClientGameVersion() or nil
+    local buildVersion = build.gameVersion
+    local issues = {}
+    local trees = ns.ReadTalentTrees and ns.ReadTalentTrees() or nil
+    if trees and type(build.ranks) == "table" then
+        local byKey = {}
+        local rankByCell = {}
+        local below = {}
+        for t = 1, #trees do
+            rankByCell[t] = {}
+            below[t] = {}
+            local list = trees[t].talents or {}
+            for i = 1, #list do
+                local tal = list[i]
+                local key = tal.name and ns.Norm(tal.name)
+                if key then
+                    byKey[key] = {
+                        name = tal.name,
+                        maxRank = tonumber(tal.maxRank) or 1,
+                        treeIdx = t,
+                        tier = tonumber(tal.tier) or 1,
+                        column = tonumber(tal.column) or 1,
+                        preTier = tal.preTier and tonumber(tal.preTier) or nil,
+                        preColumn = tal.preColumn and tonumber(tal.preColumn) or nil,
+                    }
+                end
+            end
+        end
+        for rawName, rawPts in pairs(build.ranks) do
+            local pts = tonumber(rawPts) or 0
+            if pts > 0 then
+                local info = byKey[ns.Norm(rawName)]
+                if not info then
+                    issues[#issues + 1] = tostring(rawName) .. " (removed)"
+                else
+                    rankByCell[info.treeIdx][info.tier .. ":" .. info.column] = { pts = pts, maxRank = info.maxRank }
+                    for r = info.tier + 1, 9 do
+                        below[info.treeIdx][r] = (below[info.treeIdx][r] or 0) + pts
+                    end
+                    if pts > info.maxRank then
+                        issues[#issues + 1] = info.name .. " (" .. pts .. "/" .. info.maxRank .. ")"
+                    end
+                end
+            end
+        end
+        for rawName, rawPts in pairs(build.ranks) do
+            local pts = tonumber(rawPts) or 0
+            local info = pts > 0 and byKey[ns.Norm(rawName)] or nil
+            if info then
+                local req = (info.tier - 1) * 5
+                local has = below[info.treeIdx][info.tier] or 0
+                if has < req then
+                    issues[#issues + 1] = info.name .. " (tier " .. has .. "/" .. req .. ")"
+                elseif info.preTier and info.preColumn then
+                    local pre = rankByCell[info.treeIdx][info.preTier .. ":" .. info.preColumn]
+                    if not pre or pre.pts < pre.maxRank then
+                        issues[#issues + 1] = info.name .. " (prereq)"
+                    end
+                end
+            end
+        end
+    end
+    if #issues > 0 then
+        local shown = {}
+        for i = 1, math.min(3, #issues) do shown[i] = issues[i] end
+        local tail = (#issues > 3) and ", ..." or ""
+        return {
+            status = "broken",
+            reason = "OUTDATED: Talent tree changed (" .. #issues .. " incompatible: " .. table.concat(shown, ", ") .. tail .. "). Build needs update!",
+            liveVersion = liveVersion,
+            buildVersion = buildVersion,
+            issues = issues,
+        }
+    end
+    if liveVersion and buildVersion and liveVersion ~= buildVersion then
+        return {
+            status = "warn",
+            reason = "Version mismatch: built for WoW " .. buildVersion .. " (current: " .. liveVersion .. "). Talents still match.",
+            liveVersion = liveVersion,
+            buildVersion = buildVersion,
+            issues = issues,
+        }
+    end
+    return {
+        status = "ok",
+        reason = nil,
+        liveVersion = liveVersion,
+        buildVersion = buildVersion,
+        issues = issues,
+    }
+end
+
 local function Plans()
     if type(ns.char.talentPlans) ~= "table" then ns.char.talentPlans = {} end
     return ns.char.talentPlans
@@ -995,7 +1183,7 @@ end
 -- A recommended build becomes a talent plan. The guide order is one entry per point.
 -- Talents this client does not have are left out. The plan is not cut to the
 -- points the character can spend right now.
-function ns.CopyBuildToTalentPlan(build)
+function ns.CopyBuildToTalentPlan(build, reusePlan)
     if type(build) ~= "table" then return nil, "No build selected." end
     local clicks = {}
     if type(build.order) == "table" then
@@ -1048,7 +1236,7 @@ function ns.CopyBuildToTalentPlan(build)
             ranks[key] = maxRank
         end
     end
-    local plan = ns.NewTalentPlan()
+    local plan = reusePlan or ns.NewTalentPlan()
     local title = build.title or "Copied build"
     if build.points and build.points ~= "" then title = title .. " " .. build.points end
     plan.name = title
@@ -1067,7 +1255,8 @@ function ns.CopyBuildToTalentPlan(build)
     end
     plan.order = kept
     local before = ns.TalentPlanPoints(plan)
-    if ns.ClampTalentPlan then ns.ClampTalentPlan(plan) end
+    if ns.TrimTalentPlan then ns.TrimTalentPlan(plan)
+    elseif ns.ClampTalentPlan then ns.ClampTalentPlan(plan) end
     if ns.SyncTalentOrder then ns.SyncTalentOrder(plan) end
     local removed = before - ns.TalentPlanPoints(plan)
     if removed > 0 then skipped = skipped + removed end
@@ -1149,46 +1338,10 @@ function ns.TalentPlanPoints(plan)
     return total
 end
 
--- Points this character can hold right now: talents already spent plus unspent.
+ns.MAX_TALENT_POINTS = 51
+
 function ns.TalentPointLimit()
-    local spent = 0
-    local counted = false
-    if type(GetNumTalentTabs) == "function" and type(GetTalentTabInfo) == "function" then
-        local ok, count = ns.Call(GetNumTalentTabs)
-        count = ok and PlainNumber(count) or 0
-        for tab = 1, count do
-            local tabOk, _, _, pointsSpent = ns.Call(GetTalentTabInfo, tab)
-            if tabOk then
-                local points = PlainNumber(pointsSpent)
-                if points then
-                    spent = spent + points
-                    counted = true
-                end
-            end
-        end
-    end
-    if not counted then
-        local trees = ns.ReadTalentTrees()
-        if trees then
-            for t = 1, #trees do
-                local talents = trees[t].talents or {}
-                for i = 1, #talents do
-                    spent = spent + (talents[i].rank or 0)
-                end
-            end
-        end
-    end
-    local unspent
-    if type(GetUnspentTalentPoints) == "function" then
-        local pointsOk, points = ns.Call(GetUnspentTalentPoints)
-        unspent = pointsOk and PlainNumber(points) or nil
-    end
-    if unspent == nil and type(UnitCharacterPoints) == "function" then
-        local pointsOk, points = ns.Call(UnitCharacterPoints, "player")
-        unspent = pointsOk and PlainNumber(points) or nil
-    end
-    if unspent == nil then return nil end
-    return spent + unspent
+    return ns.MAX_TALENT_POINTS
 end
 
 function ns.CaptureTalentPlan(plan)
@@ -1307,7 +1460,40 @@ function ns.TrimTalentPlan(plan)
     if not limit or not plan or type(plan.ranks) ~= "table" then return 0 end
     if ns.TalentPlanPoints(plan) <= limit then return 0 end
     local trees = ns.ReadTalentTrees()
-    if not trees then return 0 end
+    local before = ns.TalentPlanPoints(plan)
+    if not trees then
+        if type(plan.order) == "table" then
+            for i = #plan.order, 1, -1 do
+                if ns.TalentPlanPoints(plan) <= limit then break end
+                local key = plan.order[i]
+                local rank = key and tonumber(plan.ranks[key]) or 0
+                if rank > 0 then
+                    if rank <= 1 then plan.ranks[key] = nil
+                    else plan.ranks[key] = rank - 1 end
+                end
+            end
+        end
+        if ns.TalentPlanPoints(plan) > limit then
+            local keys = {}
+            for key, rank in pairs(plan.ranks) do
+                if (tonumber(rank) or 0) > 0 then keys[#keys + 1] = key end
+            end
+            table.sort(keys)
+            for i = #keys, 1, -1 do
+                local key = keys[i]
+                while ns.TalentPlanPoints(plan) > limit and (tonumber(plan.ranks[key]) or 0) > 0 do
+                    local rank = tonumber(plan.ranks[key]) or 0
+                    if rank <= 1 then plan.ranks[key] = nil
+                    else plan.ranks[key] = rank - 1 end
+                end
+                if ns.TalentPlanPoints(plan) <= limit then break end
+            end
+        end
+        local dropped = before - ns.TalentPlanPoints(plan)
+        if dropped < 0 then dropped = 0 end
+        if ns.SyncTalentOrder then ns.SyncTalentOrder(plan) end
+        return dropped
+    end
     local order = {}
     for t = 1, #trees do
         local talents = trees[t].talents or {}
@@ -1331,7 +1517,6 @@ function ns.TrimTalentPlan(plan)
         end
         return a.tier > b.tier
     end)
-    local before = ns.TalentPlanPoints(plan)
     local guard = 0
     while ns.TalentPlanPoints(plan) > limit and guard < 80 do
         guard = guard + 1
@@ -1434,7 +1619,7 @@ local function FindByKey(trees, key)
         local talents = trees[t].talents or {}
         for i = 1, #talents do
             local talent = talents[i]
-            if ns.Norm(talent.name) == key then return talent end
+            if ns.Norm(talent.name) == key then return talent, trees[t].name end
         end
     end
 end
@@ -1691,6 +1876,67 @@ end
 -- saved order gets only the missing points. Anything else is left untouched
 -- and the player is asked to reset first. A point is learned only when its
 -- tier and prerequisite are met. Never resets talents.
+function ns.UnspentTalentPoints()
+    return UnspentPoints() or 0
+end
+
+-- Next learnable talent step in `plan`, preferring strict saved order and falling
+-- back to the earliest eligible planned rank if the character spent extra points earlier.
+function ns.NextPlanTalent(plan)
+    if not plan or type(plan.ranks) ~= "table" then return nil end
+    if plan.class and ns.Class and plan.class ~= ns.Class() then return nil end
+    if ns.SyncTalentOrder then ns.SyncTalentOrder(plan) end
+    local trees = ns.ReadTalentTrees()
+    if not trees then return nil end
+    local current = LiveRanks(trees)
+    local order = plan.order or {}
+
+    local function TryPick(key)
+        local target = tonumber(plan.ranks[key]) or 0
+        if target <= 0 then return nil end
+        local pick, treeName = FindByKey(trees, key)
+        if not pick then return nil end
+        local cur = pick.rank or 0
+        if cur >= target then return nil end
+        local canTake = LiveCanTake(trees, pick)
+        if not canTake then return nil end
+        return {
+            name = pick.name,
+            icon = pick.icon,
+            key = key,
+            nodeId = pick.nodeId,
+            tab = pick.tab,
+            index = pick.index,
+            tree = treeName,
+            rank = cur,
+            nextRank = cur + 1,
+            target = target,
+            maxRank = pick.maxRank or target,
+            talent = pick,
+        }
+    end
+
+    local strictIdx = NextPlanned(order, current)
+    if strictIdx and order[strictIdx] then
+        local exact = TryPick(order[strictIdx])
+        if exact then return exact end
+    end
+
+    for i = 1, #order do
+        local picked = TryPick(order[i])
+        if picked then return picked end
+    end
+
+    local sorted = {}
+    for k in pairs(plan.ranks) do sorted[#sorted + 1] = k end
+    table.sort(sorted)
+    for i = 1, #sorted do
+        local picked = TryPick(sorted[i])
+        if picked then return picked end
+    end
+    return nil
+end
+
 function ns.ApplyTalentPlan(plan)
     if not plan or type(plan.ranks) ~= "table" then return end
     if ns.InCombat and ns.InCombat() then
@@ -1714,57 +1960,78 @@ function ns.ApplyTalentPlan(plan)
     local current = LiveRanks(trees)
     local spent = 0
     for _, rank in pairs(current) do spent = spent + rank end
-    local index
-    if spent == 0 then
-        index = 1
-    else
-        index = NextPlanned(plan.order or {}, current)
-        if not index then
-            ns.Print("These talents do not match this plan. Reset them, then apply the plan.")
-            return
-        end
-    end
-    local learned = 0
     local sequence = plan.order or {}
-    for _ = 1, #sequence do
-        local key = plan.order[index]
-        if not key then break end
-        trees = ns.ReadTalentTrees()
-        if not trees then break end
-        local pick = FindByKey(trees, key)
-        if not pick then
-            ns.Print("Stopped. " .. key .. " is not in these talent trees.")
-            return
+    local index = (spent == 0) and 1 or NextPlanned(sequence, current)
+    local learned = 0
+
+    if index then
+        for _ = 1, #sequence do
+            local key = sequence[index]
+            if not key then break end
+            trees = ns.ReadTalentTrees()
+            if not trees then break end
+            local pick = FindByKey(trees, key)
+            if not pick then
+                ns.Print("Stopped. " .. key .. " is not in these talent trees.")
+                break
+            end
+            local canTake, reason = LiveCanTake(trees, pick)
+            if not canTake then
+                ns.Print("Stopped at " .. (pick.name or "a talent") .. ": " .. tostring(reason) .. ".")
+                break
+            end
+            local unspent = UnspentPoints() or 0
+            if unspent == 0 then
+                if learned == 0 then ns.Print("No unspent talent points left.") end
+                break
+            end
+            local before = pick.rank or 0
+            local ok, err = LearnPick(pick)
+            if not ok then
+                ns.Print("Could not learn " .. (pick.name or "a talent") .. ": " .. tostring(err))
+                break
+            end
+            local again = ns.ReadTalentTrees()
+            local now = again and RankOfTalent(again, pick) or before
+            if now <= before then
+                ns.Print("The client refused to spend a talent point. The plan is saved; spend the points in the talent window if this button stays blocked.")
+                break
+            end
+            learned = learned + 1
+            index = index + 1
         end
-        local canTake, reason = LiveCanTake(trees, pick)
-        if not canTake then
-            ns.Print("Stopped at " .. (pick.name or "a talent") .. ": " .. tostring(reason) .. ".")
-            return
-        end
-        local unspent = UnspentPoints()
-        if unspent == 0 then
-            ns.Print("No unspent talent points left.")
-            return
-        end
-        local before = pick.rank or 0
-        local ok, err = LearnPick(pick)
-        if not ok then
-            ns.Print("Could not learn " .. (pick.name or "a talent") .. ": " .. tostring(err))
-            return
-        end
-        local again = ns.ReadTalentTrees()
-        local now = again and RankOfTalent(again, pick) or before
-        if now <= before then
-            ns.Print("The client refused to spend a talent point. The plan is saved; spend the points in the talent window if this button stays blocked.")
-            return
-        end
-        learned = learned + 1
-        index = index + 1
-    end
-    if learned == 0 then
-        ns.Print("This plan already matches your talents.")
     else
-        ns.Print("Spent " .. learned .. " talent points in the saved order.")
+        local cap = math.max(1, #sequence)
+        for _ = 1, cap do
+            local unspent = UnspentPoints() or 0
+            if unspent == 0 then
+                if learned == 0 then ns.Print("No unspent talent points left.") end
+                break
+            end
+            local info = ns.NextPlanTalent(plan)
+            if not info or not info.talent then break end
+            local before = info.talent.rank or 0
+            local ok, err = LearnPick(info.talent)
+            if not ok then
+                ns.Print("Could not learn " .. (info.name or "a talent") .. ": " .. tostring(err))
+                break
+            end
+            local again = ns.ReadTalentTrees()
+            local now = again and RankOfTalent(again, info.talent) or before
+            if now <= before then
+                ns.Print("The client refused to spend a talent point. The plan is saved; spend the points in the talent window if this button stays blocked.")
+                break
+            end
+            learned = learned + 1
+        end
+    end
+
+    if ns.RefreshSpec then ns.RefreshSpec() end
+    if ns.RefreshTalentWindow then ns.RefreshTalentWindow() end
+    if learned > 0 then
+        ns.Print("Spent " .. learned .. " talent point(s) in the saved order.")
+    elseif not index and not ns.NextPlanTalent(plan) then
+        ns.Print("No eligible talents left in this plan for your current tree.")
     end
 end
 

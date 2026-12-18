@@ -69,6 +69,7 @@ Def({ "Silence" }, "shadow", "silence")
 Def({ "Hammer of Justice" }, "holy", "stun")
 Def({ "Bash" }, "physical", "stun")
 Def({ "Intimidation" }, nil, "stun")
+Def({ "War Stomp" }, "physical", "stun")
 Def({ "Scatter Shot" }, "physical", "disorient")
 
 -- Fears. An area fear is skipped only when every nearby monster is immune.

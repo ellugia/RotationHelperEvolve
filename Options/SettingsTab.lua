@@ -470,10 +470,10 @@ function ns.BuildSettingsPanel(parent)
     ry = MakeSwitchRow(content, rx, ry, rw, "Action bar button glows", "Highlight recommended spells on your action bars.",
         function() return ns.Setting("barGlow") ~= false end,
         function(v) ns.SetSetting("barGlow", v) end)
-    ry = MakeSwitchRow(content, rx, ry, rw, "Show RHE bar on Talent window (N)", "Adds Apply / Preview bar inside WoW's N pane.",
-        function() return SettingBool("talentWindowBar") end,
+    ry = MakeSwitchRow(content, rx, ry, rw, "Talent window leveling helper (N)", "Shows next planned talent & glow on N while points are unspent.",
+        function() return ns.Setting("talentHelper") ~= false end,
         function(v)
-            ns.SetSetting("talentWindowBar", v)
+            ns.SetSetting("talentHelper", v)
             if ns.RefreshTalentWindow then ns.RefreshTalentWindow() end
         end)
 

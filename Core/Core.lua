@@ -127,7 +127,7 @@ local SETTING_DEFAULTS = {
     aoeAt = 3,
     skipImmune = true,
     keybindText = true,
-    talentWindowBar = false,
+    talentHelper = true,
     colors = {},
 }
 for i = 1, #ns.COLOR_KINDS do
