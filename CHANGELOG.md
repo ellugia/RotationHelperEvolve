@@ -1,96 +1,82 @@
+English | [Español](CHANGELOG.es.md)
+
 # Changelog
 
-Todos los cambios notables de **RotationHelperEvolve** se documentan en este archivo.
+All notable changes to **RotationHelperEvolve** are documented in this file.
 
-## [1.9.9-evolve.5] - 2026-12-18
+## [0.9.0] - 2026-12-18
 
-### Habilidades raciales (`Data/SpellData.lua`, `Data/Rotations.lua`, `Engine/Engine.lua`, `Engine/Buffs.lua`, `Engine/Immunity.lua`, `Game/SpellBook.lua`, `UI/Glow.lua`)
-- Soporte integrado para habilidades raciales ofensivas, defensivas y de recursos en todas las rotaciones y evaluaciones del motor de combate.
+Initial public release for **WoW Forever** (`1.60.1`, Interface `16001`).
 
-### Catálogo de Meta Builds y pipeline de actualización (`Talents/Builds.lua`, `Options/Options.lua`, `CREDITS.md`, `.pkgmeta`, `tools/`)
-- Catálogo unificado de **166 presets** para las 9 clases y 27 especializaciones ordenados por `Leveling`, `PvE` y `PvP`, con atribución completa (autor, fuente, fecha de publicación y versión del juego), detección automática de consenso entre guías y avisos visuales por desfase de versión o talentos.
-- Botón `Copy link`, vista de prioridad de rotación integrada en la esquina inferior izquierda de `Meta Builds` con desplazamiento independiente y archivos de crédito/empaquetado (`CREDITS.md`, `.pkgmeta`).
-- Pipeline reproducible de extracción y validación en `tools/` (`sync_wowsims.ps1`, `external_guides.json`, `build_presets.ps1`, `UPDATE_PROTOCOL.md` y snapshots en `tools/sources/`).
+### Overview Dashboard & Unified Settings (`Options/SettingsTab.lua`, `Options/Options.lua`)
+- Added the **Overview** landing tab displaying the addon crest, active spec/rotation/talent plan summary, quick Combat Controls (`AoE Mode`, Cooldowns/Interrupts/Defensives switches), and HUD quick actions.
+- Reorganized **Settings** into three focused subtabs (`HUD`, `Combat`, `Colors`) with boxed card sections and streamlined layout.
+- Made rotation and situational editor cards more compact (`48px` collapsed / `114px` expanded) for denser overview and smoother scrolling.
 
-### Auto Rotation basada en talentos (`Data/Rotations.lua`, `Engine/Custom.lua`, `Engine/Engine.lua`, `Game/Spec.lua`, `Options/Options.lua`)
-- Generador dinámico `Auto Rotation` basado en los talentos activos del jugador, con evaluación de condiciones por talento (`step.talent` / `step.noTalent`), aviso general de fiabilidad y acceso directo `Use Auto Rotation` desde planes manuales.
+### Opt-In Combat Debug Recorder (`Core/DebugTrace.lua`, `Core/Core.lua`, `UI/UI.lua`)
+- Added a zero-overhead opt-in combat flight recorder (`debugMode = false` by default), draggable 2-button dock (`Mark` / `Report`), rolling event buffer, and copyable report viewer (`/rhe debug`, `/rhe mark`, `/rhe report`).
 
-### Asistente de leveleo y árboles de talentos (`Talents/TalentWindow.lua`, `Talents/Trees.lua`, `Core/Core.lua`, `Options/SettingsTab.lua`, `Options/Options.lua`)
-- Barra inteligente integrada en la ventana de talentos del juego (`talentHelper`, activa por defecto solo cuando hay puntos sin gastar): barra inferior centrada entre separadores simétricos, brillo animado nativo (`ProcLoop`) sobre el siguiente talento recomendado y aviso en el chat al subir de nivel.
-- Tooltips nativos con descripción y escalado dinámico por rango (`GameTooltip:SetTraitEntry`) con refresco inmediato tras cada clic.
-- Botón `Reset`, contador superior derecho `XX / 51` y límite duro de `51` puntos en planes manuales, copia de builds y recorte automático.
+### Orphan Debuff Adoption (`Game/SpellBook.lua`, `Core/Core.lua`)
+- Improved `UNIT_SPELLCAST_SENT` target resolution (`target`, `softenemy`, `mouseover`, `focus`, `softfriend`) and normalized target names.
+- Added `AdoptOrphanDebuffs` on target change so DoTs/debuffs cast before a GUID mark was resolved migrate cleanly to the enemy's GUID (including mutual Warlock Bane cleanup).
 
-### Verificación
-- Validación completa con `luac5.1` (`19/19`), `luacheck` (`0` warnings / `0` errors) y las 8 suites de pruebas automatizadas en Lua (`TESTS_FAILED=0`).
+### Release Packaging, Licensing & Cleanup
+- Added official **EPL-2.0** `LICENSE`, bilingual documentation (`README.md`, `README.es.md`, `CHANGELOG.md`, `CHANGELOG.es.md`), and complete attribution to **Ragunar** (*RotationHelper [Forever]*) and **WoWSims Forever**.
+- Added GitHub Actions release automation (`.github/workflows/release.yml` using `BigWigsMods/packager@v2`), hardened `.gitignore` and `.pkgmeta`, and dynamic TOC version resolution in `Core/Core.lua`.
+- Removed `55.3 MB` of unused `Textures/Specs/*.tga` legacy art assets.
 
-## [1.9.9-evolve.4] - 2026-12-17
+---
 
-### Asignación por spec y Dual Spec (`Game/Spec.lua`, `Engine/Custom.lua`, `Core/Core.lua`, `Options/Options.lua`)
-- Rotación asignada de forma independiente por grupo de talentos (`Primary` / `Secondary`) y rama (`1:spec` / `2:spec` en `bySpec`), cambiando automáticamente al alternar de grupo incluso si ambos comparten la misma rama (ej. PvE vs PvP).
-- Migración automática de asignaciones previas y escucha de `ACTIVE_PLAYER_SPECIALIZATION_CHANGED` y `PLAYER_SPECIALIZATION_CHANGED`.
-- Eliminados el selector manual de `Style` / variantes y las 28 rotaciones duplicadas `RH ...` en `Data/Rotations.lua` y `Data/SpellData.lua`; cabecera y lista en `Options/Options.lua` muestran `Primary (<Spec>)` / `Secondary (<Spec>)` y el botón `Use for Primary` / `Use for Secondary`.
+## Pre-Release Development History
 
-### Ventana unificada de Talentos y Meta Builds (`Talents/Trees.lua`, `Options/Options.lua`, `UI/UI.lua`)
-- `Meta Builds` integrado dentro de la misma ventana (`Talents & Builds`), eliminando el popup separado.
-- Lectura nativa de árboles de talentos en WoW Forever (`C_SpecializationInfo` + `C_Traits`): filtrado de nodos ocultos (`isVisible == false`) y fuera de lienzo, separación de 3 ramas por huecos, rejilla global de filas y flechas de prerequisito desde `visibleEdges`.
-- Eliminación de imágenes de fondo (`specArt` / `SetTreeArt`), escalado dinámico de iconos para aprovechar todo el espacio disponible, bordes octogonales nativos (`talents-node-square-*`) con rangos verdes/amarillos sin ceros, y tira horizontal compacta `Order:` (`56px`) con scroll, tooltip de rama/fila/columna y resaltado en el árbol.
+### [1.9.9-evolve.5] - 2026-12-18
 
-## [1.9.9-evolve.3] - 2026-12-16
+#### Racial Abilities (`Data/SpellData.lua`, `Data/Rotations.lua`, `Engine/Engine.lua`, `Engine/Buffs.lua`, `Engine/Immunity.lua`, `Game/SpellBook.lua`, `UI/Glow.lua`)
+- Integrated support for offensive, defensive, and resource racial abilities across all rotations and combat evaluations.
 
-### Filtrado de casteos no cortables (`SpellBook.lua`, `Engine.lua`, `Custom.lua`, `BarsUI.lua`, `Glow.lua`)
-- Captura nativa del booleano secreto `notInterruptible` de `UnitCastingInfo` / `UnitChannelInfo` en WoW Forever (`16001`) y soporte completo de `UNIT_SPELLCAST_NOT_INTERRUPTIBLE` aunque el nombre del hechizo sea visible.
-- Ocultación en cliente C++ mediante `SetAlphaFromBoolean(notInterruptible, 0, 1)` sobre un contenedor máscara de los tiles de `Interrupt` en el HUD Evolve (`secretMask`) y sobre los brillos en barras de acción.
-- Centrado de la fila superior sin desplazamientos ni huecos cuando el casteo enemigo es gris (no cortable), evitando además filtrar `Interrupt:` en la etiqueta de texto inferior y preservando el brillo normal si la habilidad compartida corresponde a la rotación principal (ej. `Earth Shock`).
+#### Meta Builds Catalog & Update Pipeline (`Talents/Builds.lua`, `Options/Options.lua`, `CREDITS.md`, `.pkgmeta`, `tools/`)
+- Unified catalog of **166 presets** across all 9 classes and 27 specs sorted by `Leveling`, `PvE`, and `PvP`, with full attribution (author, source, publish date, game version), cross-guide consensus detection, and stale-version/talent warnings.
+- Added `Copy link` button, embedded rotation priority preview in `Meta Builds`, and reproducible sync/validation tooling in `tools/`.
 
-## [1.9.9-evolve.2] - 2026-12-15
+#### Talent-Aware Auto Rotation (`Data/Rotations.lua`, `Engine/Custom.lua`, `Engine/Engine.lua`, `Game/Spec.lua`, `Options/Options.lua`)
+- Added dynamic `Auto Rotation` generator driven by active player talents (`step.talent` / `step.noTalent`) with reliability notice and `Use Auto Rotation` shortcut.
 
-### Interfaz nativa WoW Forever (`Options/Options.lua`, `Options/SettingsTab.lua`, `UI/UI.lua`, `Textures/logo.tga`)
-- Ventana de configuración unificada con marco nativo `PortraitFrameTemplateNoCloseButton`, paneles `InsetFrameTemplate`, botones `UIPanelButtonTemplate`, botón de cierre elevado (`FrameLevel >= 600`) y strata `DIALOG` para mantenerse siempre por encima del HUD.
-- Cinco pestañas laterales derechas (`LargeSideTabButtonTemplate`): `HUD Evolve` (por defecto), `Rotations`, `Situational`, `Settings` y `Talents & Builds` (con separador).
-- Cabecera rápida contextual (`Rot:`, `AoE:`, `Role:` solo en híbridos, `Style:` solo cuando la spec tiene variantes) con tooltips y retrato dinámico de spec; cresta superior centrada con el logotipo propio (`Textures/logo.tga`).
-- Panel `HUD Evolve` equilibrado en 2 columnas (switches, sliders sin colisiones, control segmentado y rejilla de colores en 2 columnas), lista lateral y tarjetas de pasos rediseñadas sin caja negra opaca, estado vacío guiado en `Talents & Builds` y ventana `Meta Builds` migrada al marco nativo.
-- Botón del minimapa actualizado: clic izquierdo abre la ventana unificada y clic derecho bloquea/desbloquea la posición del HUD.
+#### Leveling Helper & Talent Trees (`Talents/TalentWindow.lua`, `Talents/Trees.lua`, `Core/Core.lua`, `Options/SettingsTab.lua`, `Options/Options.lua`)
+- Integrated smart leveling bar in the in-game Talent window (`talentHelper`, active when unspent points are available) with native `ProcLoop` highlight on the next recommended talent and level-up chat notice.
+- Added native rank-scaling tooltips (`GameTooltip:SetTraitEntry`), `Reset` button, `XX / 51` counter, and hard `51`-point cap across manual plans and build copies.
 
-### Integración de talentos opt-in (`Core/Core.lua`, `Talents/TalentWindow.lua`)
-- Barra `RHE` en la ventana de talentos del juego (`N`) desactivada por defecto (`talentWindowBar = false`), activable de forma opcional desde `Settings`.
+### [1.9.9-evolve.4] - 2026-12-17
 
-### Eliminación del helper legacy y limpieza (`RotationHelperEvolve.toc`, `UI/Overlay.lua`, `UI/UI.lua`, `Engine/Engine.lua`, `Core/Core.lua`, `Options/SettingsTab.lua`)
-- Eliminados `UI/Overlay.lua` (tira clásica y modo Dual), el mini-panel flotante `RotationHelperEvolveFrame`, `ns.AoePick`, el importador `Import from RH` y sus claves legacy en SavedVariables; conservados los brillos en barras de acción (`barGlow` / `UI/Glow.lua`).
-- Corregidos `/rhe hud` y `/rhe lock` para controlar directamente el HUD Evolve.
-- Verificación completa: `luac5.1` (19/19), `luacheck` (0 warnings / 0 errors) y smoke test automatizado de UI.
+#### Spec Assignment & Dual Spec (`Game/Spec.lua`, `Engine/Custom.lua`, `Core/Core.lua`, `Options/Options.lua`)
+- Independent rotation mapping per talent group (`Primary` / `Secondary`) and spec (`1:spec` / `2:spec` in `bySpec`), switching automatically even when both groups share the same spec.
+- Migrated prior assignments, added `ACTIVE_PLAYER_SPECIALIZATION_CHANGED` / `PLAYER_SPECIALIZATION_CHANGED` listeners, and removed duplicate `RH ...` variant rotations and manual `Style` selector.
 
-## [1.9.9-evolve.1] - 2026-12-15
+#### Unified Talents & Meta Builds Window (`Talents/Trees.lua`, `Options/Options.lua`, `UI/UI.lua`)
+- Integrated `Meta Builds` inside `Talents & Builds` (removing the separate popup).
+- Native WoW Forever talent tree reading (`C_SpecializationInfo` + `C_Traits`), dynamic icon scaling, octagonal native borders (`talents-node-square-*`), prerequisite arrows from `visibleEdges`, and compact `56px` horizontal `Order:` strip.
 
-Base: **RotationHelper [Forever] 1.9.9** (por Ragunar).
+### [1.9.9-evolve.3] - 2026-12-16
 
-### Aislamiento y compatibilidad (`RotationHelperEvolve`)
-- Aislamiento completo respecto al addon original (`RotationHelperEvolveDB`, `RotationHelperEvolveCharDB`, comandos `/rhe` y `/rotationhelperevolve`, frames globales, keybindings en `Bindings.xml` y evento `ROTATIONHELPEREVOLVE_RECOMMENDATION` para WeakAuras).
-- Importador de configuración, rotaciones personalizadas, planes de talentos y keybinds desde el addon original mediante `/rhe importoriginal` y botón dedicado en `Settings`.
-- Retirada de `OptionalDeps: RotationHelper` en `RotationHelperEvolve.toc` para alinear correctamente el listado de AddOns en el juego.
+#### Uninterruptible Cast Masking (`Game/SpellBook.lua`, `Engine/Engine.lua`, `Engine/Custom.lua`, `UI/BarsUI.lua`, `UI/Glow.lua`)
+- Captured native secret boolean `notInterruptible` from `UnitCastingInfo` / `UnitChannelInfo` (`16001`) and `UNIT_SPELLCAST_NOT_INTERRUPTIBLE`.
+- Masked `Interrupt` HUD tiles and action bar glows in C++ via `SetAlphaFromBoolean(notInterruptible, 0, 1)` (`secretMask`), keeping the top row centered and preserving normal rotation glow on shared spells (e.g., `Earth Shock`).
 
-### HUD Evolve de 2 filas (`UI/BarsUI.lua`, `Options/SettingsTab.lua`)
-- Nuevo HUD centrado sobre eje vertical compartido:
-  - Fila superior (*Ahora*): situacionales urgentes (Interrupt, Shield, Dispel, Root) a la izquierda con pulso y aura agresivos, seguidos de la prioridad #1, #2, stance/aura y habilidades `offGcd`.
-  - Fila inferior (*Cooldowns / DoTs*): habilidades en cooldown y DoTs activos ordenados de izquierda a derecha por menor tiempo restante.
-- Pool persistente de tiles con desplazamiento horizontal suave, fade por tile y fade-in / fade-out global al entrar o salir de combate.
-- Retención estricta de prioridad en la fila superior cuando falta recurso (tinte azulado desaturado y pill atenuado sin glow, evitando saltos de iconos).
-- Reloj nativo de GCD en 360° (`CooldownFrameTemplate`) sobre los iconos de la fila superior, omitiendo habilidades `offGcd`.
-- Indicador visual de habilidad precargada para el próximo golpe (`C_Spell.IsCurrentSpell`) con borde verde-cian, glow suave y etiqueta `NEXT` (`Heroic Strike`, `Cleave`, `Maul`, `Raptor Strike`).
-- Indicador de fuera de rango por hechizo en la fila superior (`C_Spell.IsSpellInRange`) con tinte y texto rojo.
-- Diferenciación visual entre Cooldowns (cortina oscura descendente + línea ascendente + contador blanco) y DoTs (icono nítido + barra superior de 3px + contador rojo coral que pasa a ámbar en los últimos 3s), manteniendo los contadores de tiempo al 100% de opacidad en una capa independiente (`timeLayer`).
-- Control de visibilidad fuera de combate con `HUD only in combat`: solo muestra stances/auras faltantes, buffs propios persistentes (`Demon Armor`/`Demon Skin`, armaduras de Mage, escudos de Shaman, aspectos/`Trueshot Aura`, `Inner Fire`/`Shadowform`, `Righteous Fury`) o la rotación de apertura cuando hay un enemigo vivo seleccionado.
-- Rejilla propia a pantalla completa y snap magnético al desbloquear (`Shift` para posicionamiento libre), fondo transparente configurable (`barsBgAlpha`) y pestaña `Settings` reorganizada por secciones (`Evolve 2-row HUD`, `Classic Rotation Helper`, `Shared display & position`).
+### [1.9.9-evolve.2] - 2026-12-15
 
-### Motor de combate, DoTs y precisión WoWSims Forever (`Game/SpellBook.lua`, `Core/Core.lua`, `Engine/Engine.lua`, `Data/SpellData.lua`)
-- Seguimiento de DoTs/debuffs aislado por `GUID` de cada enemigo, captura de objetivo al inicio del casteo (`UNIT_SPELLCAST_SENT` para soportar cambios con `Tab` y macros `@mouseover`), y lectura de duración real por rango y talentos vía `C_Spell.GetSpellDescription` con invalidación automática en `PLAYER_TALENT_UPDATE`.
-- Reversión automática de debuffs fallidos escuchando `UNIT_COMBAT` en `"target"`, separando fallos de hechizo (`RESIST`, `IMMUNE`, `EVADE`, `DEFLECT`) de fallos cuerpo a cuerpo (`MISS`, `DODGE`, `PARRY`, `IMMUNE`, `EVADE`, `DEFLECT`) para evitar falsas reversiones por golpes de mascotas.
-- Corrección del truncado de retorno múltiple de Lua en `SpellCostFor`, `Calibrate` y `ResolveStep`, restaurando el descuento real de maná en combate, los costes reducidos por talentos y el `label` de cada paso.
-- Ajustes de mecánicas y recursos contrastados contra `wowsims/forever` / `gunba/wow-forever-sim`:
-  - **Warrior:** ganancia instantánea de `Bloodrage` (+ *Improved Bloodrage*) y HoT de +1 rabia/s, *Anger Management*, *Shield Specialization* (`BLOCK`), fallback `WOUND`, calibración conservadora de excedente de rabia y `Reckless Swings` (+5 rabia en los próximos 4 golpes).
-  - **Warlock:** recuperación real de maná con `Life Tap` (`(base + spirit) * (1 + 0.1 * improved)` + tooltip), exclusividad mutua entre `Bane of Agony` / `Bane of Doom` / `Bane of Havoc` por `GUID`, limpieza segura de `Immolate` con `Conflagrate` respetando *Shadow and Flame*, y lectura en combate de `Shadow Trance` / `Decimation` vía `SpellOverlayed`.
-  - **Rogue:** regeneración 2x durante `Adrenaline Rush` (15s), ganancia de energía de `Shank` por rango (15/25) + *Flash of Steel* y puntos de combo por *Boot Knife*, y escalado de `Slice and Dice` con *Improved Slice and Dice*.
-  - **Mage / Shaman / Paladin / Druid / Priest:** `SpellOverlayed` en combate para `Pyroblast` (*Heating Up*), `Ice Lance` (*Fingers of Frost*) y `Maelstrom Weapon`; debuff de `Stormstrike` (12s); `Swift Judgement` limpiando el cooldown y el coste de `Judgement`; `Inner Focus` a coste cero; y pooling Feral (`step.pool`) con soporte de `DebuffRemain` en combate.
+#### Native WoW Forever UI (`Options/Options.lua`, `Options/SettingsTab.lua`, `UI/UI.lua`, `Textures/logo.tga`)
+- Unified configuration frame using native `PortraitFrameTemplateNoCloseButton`, `InsetFrameTemplate`, `UIPanelButtonTemplate`, side tabs (`LargeSideTabButtonTemplate`), contextual header, and custom crest (`Textures/logo.tga`).
+- Updated minimap button (left-click opens options, right-click toggles HUD lock) and made talent window bar opt-in (`talentWindowBar = false`).
+- Removed legacy classic overlay (`UI/Overlay.lua`) and floating helper frame while keeping action bar glows (`UI/Glow.lua`).
 
-### Optimización y calidad
-- Guardas dirty en `BarsUI.lua` (`ApplyTileGeometry`, `ApplyKeyPillLayout`, `PaintTile`) que eliminan llamadas redundantes por frame a `SetFont`, `ClearAllPoints`, `SetPoint`, `SetSize` y `SetColorTexture`, además de limitar `SpellOutOfRange` / `IsQueuedSwingSpell` a `0.10s`.
-- Eliminación de código muerto (`ns.BarQueue`), reutilización de tablas scratch y comparadores en `Engine.lua`, y limpieza completa de código (`luac5.1`: 0 errores, `luacheck`: 0 warnings / 0 errors en los 20 archivos `.lua`).
+### [1.9.9-evolve.1] - 2026-12-15
+
+Base: **RotationHelper [Forever] 1.9.9** (by Ragunar).
+
+#### Isolation & Compatibility (`RotationHelperEvolve`)
+- Full isolation from the original addon (`RotationHelperEvolveDB`, `RotationHelperEvolveCharDB`, `/rhe` commands, global frames, `Bindings.xml`, and `ROTATIONHELPEREVOLVE_RECOMMENDATION` WeakAuras event), plus one-click settings/rotations/plans import from original `RotationHelper`.
+
+#### 2-Row Evolve HUD (`UI/BarsUI.lua`, `Options/SettingsTab.lua`)
+- Centered 2-row HUD with smooth horizontal tile transitions, global combat fade, strict resource-retention on top row, 360° GCD clock, `NEXT` queued-swing highlight, out-of-range indicator, distinct Cooldown vs DoT timers, out-of-combat smart visibility, and full-screen magnetic grid snap.
+
+#### Combat Engine, DoTs & WoWSims Forever Accuracy (`Game/SpellBook.lua`, `Core/Core.lua`, `Engine/Engine.lua`, `Data/SpellData.lua`)
+- Per-GUID debuff tracking with `UNIT_SPELLCAST_SENT` target capture, rank/talent tooltip duration parsing, `UNIT_COMBAT` miss/resist rollback, Lua multi-return fixes in `SpellCostFor`/`Calibrate`/`ResolveStep`, and class mechanics calibrated against `wowsims/forever`.

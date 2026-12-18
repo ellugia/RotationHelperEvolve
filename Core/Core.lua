@@ -1,7 +1,10 @@
 local ADDON_NAME, ns = ...
 
 ns.ADDON = ADDON_NAME
-ns.VERSION = "1.9.9"
+local tocVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version"))
+    or (GetAddOnMetadata and GetAddOnMetadata(ADDON_NAME, "Version"))
+ns.VERSION = (type(tocVersion) == "string" and tocVersion ~= "" and not tocVersion:find("@", 1, true))
+    and tocVersion or "0.9.0-dev"
 ns.state = { eclipse = 0, heat = 0, heatAt = 0, recent = {}, recentKey = {}, castByKey = {}, cdUntil = {}, cdUntilKey = {}, cdDur = {}, cdDurKey = {}, buffUntil = {}, lastCombo = 0 }
 ns.playerCast = nil
 

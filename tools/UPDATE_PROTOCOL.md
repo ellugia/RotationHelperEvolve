@@ -31,7 +31,7 @@ This document defines the exact, repeatable workflow for updating **RotationHelp
 
 ## Standard Update Workflow (After a Game Patch or Guide Change)
 
-Run commands from the addon root (`D:\World of Warcraft\_forever_\Interface\AddOns\RotationHelperEvolve`):
+Run commands from the addon root (`<addon-root>`):
 
 1. **Refresh official Forever talent trees & WoWSims Forever presets:**
    ```powershell
@@ -49,9 +49,9 @@ Run commands from the addon root (`D:\World of Warcraft\_forever_\Interface\AddO
    - **`CONSENSUS`**: Lists cross-source matches automatically detected (`>= 48/51` shared points; `51/51` duplicates consolidated under primary source).
 
 3. **Run static checks & Lua tests:**
-   - Syntax check (`luac5.1.exe -p`) on all 19 `.lua` files -> `0 errors`.
+   - Syntax check (`luac5.1.exe -p`) on all `.lua` files -> `0 errors`.
    - Lint (`luacheck.exe`) -> `0 warnings / 0 errors` (ignoring WoW globals / line length / unused args).
-   - Run all test scripts (`test_meta_presets.lua`, `smoke_ui.lua`, etc.) -> all pass.
+   - Verify in-game and with any local Lua test scripts before tagging a release.
 
 4. **Packaging note:**
-   - `.pkgmeta` excludes `tools/`, `.git/`, `.gitignore`, and `.luacheckrc` from CurseForge zips while keeping `CREDITS.md` in the packaged addon.
+   - `.pkgmeta` excludes `tools/`, `docs/`, `.git/`, `.github/`, `.gitignore`, `.luacheckrc`, and local IDE/index folders while keeping `LICENSE`, `README.md`, `CHANGELOG.md`, and `CREDITS.md` in the packaged addon.

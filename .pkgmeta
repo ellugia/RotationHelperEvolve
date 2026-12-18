@@ -1,7 +1,19 @@
 package-as: RotationHelperEvolve
 
+enable-nolib-creation: no
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
 ignore:
   - tools
+  - docs
   - .git
+  - .github
   - .gitignore
   - .luacheckrc
+  - .codegraph
+  - .projectmem
+  - .vscode
+  - .idea

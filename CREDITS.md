@@ -4,8 +4,8 @@ RotationHelperEvolve builds upon open community work. Every preset build, talent
 
 ## Core Codebase & Simulation Engines
 
-- **Rotation Helper** (original WoW Forever addon codebase) - foundational rotation suggestion architecture, spell engine, and talent window integration.
-- **WoWSims Forever Contributors** - https://github.com/wowsims/forever (commit `90ac634298`, synced `2026-12-17`) - official WoW Forever talent tree schemas, PvE raid simulations, and Action Priority Lists (APLs).
+- **RotationHelper [Forever]** by **Ragunar** (EPL-2.0) - original WoW Forever addon codebase, foundational rotation suggestion architecture, spell engine, and talent window integration.
+- **WoWSims Forever Contributors** - https://github.com/wowsims/forever (commit `90ac634298`, synced `2026-12-17`) - official WoW Forever talent tree schemas, PvE raid simulations, Action Priority Lists (APLs), and class mechanics reference.
 - **Zockify Team** - https://www.zockify.com/forever/ - verified 1-60 WoW Forever leveling guides and PvE talent allocations.
 - **Mobalytics WoW Forever Creators** - https://mobalytics.gg/wow-forever - verified PvP and 1-60 leveling guides (Omnivore, Perplexity, Saucy722, <Progress> Ahlaundoh, Crix, Hydramist, Feor).
 - **Wowhead Forever Contributors** - https://www.wowhead.com/forever/ - PvE talent builds and variants validated `51/51` against Forever talent trees.

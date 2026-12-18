@@ -1,5 +1,29 @@
+# OS & temp files
 Thumbs.db
+Desktop.ini
 .DS_Store
 *.bak
 *.tmp
+*.orig
+*.swp
+*.swo
+*~
 *.log
+
+# Editors & IDEs
+.vscode/
+.idea/
+*.sublime-*
+
+# Local tooling & AI/index metadata
+.codegraph/
+.projectmem/
+.claude/
+.cursor/
+.gemini/
+
+# Packaging & local test artifacts
+.release/
+*.zip
+test_*.lua
+smoke_*.lua

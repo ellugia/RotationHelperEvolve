@@ -1,12 +1,17 @@
 ## Interface: 16001
 ## Title: Rotation Helper Evolve
-## Notes: Highlights the next rotation spell in combat, and a missing buff on an ally out of combat. Shows recommended builds.
-## Author: RotationHelper
-## Version: 1.9.9
+## Notes: 2-row combat rotation HUD, Auto Rotation, leveling talent helper, and 166 verified meta builds for WoW Forever.
+## Notes-esES: HUD de rotación en 2 filas, Auto Rotation, asistente de talentos y 166 meta builds verificadas para WoW Forever.
+## Notes-esMX: HUD de rotación en 2 filas, Auto Rotation, asistente de talentos y 166 meta builds verificadas para WoW Forever.
+## Author: ellugia (based on RotationHelper by Ragunar)
+## Version: @project-version@
+## IconTexture: Interface\AddOns\RotationHelperEvolve\Textures\mark
 ## SavedVariables: RotationHelperEvolveDB
 ## SavedVariablesPerCharacter: RotationHelperEvolveCharDB
 ## AllowLoadGameType: camelot
 ## DefaultState: enabled
+## X-License: EPL-2.0
+## X-Website: https://github.com/ellugia/RotationHelperEvolve
 
 Core\Core.lua
 Core\DebugTrace.lua
